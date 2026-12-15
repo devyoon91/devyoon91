@@ -69,7 +69,7 @@ h3{margin-bottom:12px}
 </div><p id="privacy">별명 입력 시 검증 후 공개 · 비우면 내 기록만</p></div>
 </div>
 <footer><span><kbd>Space</kbd> <kbd>↑</kbd> 또는 화면 터치로 점프</span>
-<div><button id="sound">소리 켜기</button> <button id="pause" disabled>일시정지</button></div></footer>
+<div><button id="music">배경음</button> <button id="sound">효과음</button> <button id="pause" disabled>일시정지</button></div></footer>
 <p id="guide">버그와 가시, 슬라임은 점프! 파란 드론은 아래로 통과!</p>
 <div class="board">
 <h3>거리 순위</h3>
@@ -322,24 +322,119 @@ function draw(){
     ctx.shadowBlur=0
   }
 }
-let audio, muted=true
-$('#sound').onclick=()=>{
-  audio??=new AudioContext()
-  audio.resume()
-  muted=!muted
-  $('#sound').textContent=muted?'소리 켜기':'소리 끄기'
-  tone(660)
+const songs=[
+  {bpm:116,bass:[48,43,45,41,48,40,41,43],lead:[
+    76,0,79,81,0,79,76,72, 74,0,71,0,74,79,0,0,
+    76,0,81,83,0,81,79,76, 77,0,76,72,0,69,0,0,
+    76,0,79,81,0,84,83,79, 76,0,71,0,76,79,0,0,
+    81,79,77,0,76,72,74,0, 71,0,74,76,79,0,74,0
+  ]},
+  {bpm:136,bass:[45,41,48,43,45,41,38,40],lead:[
+    81,0,76,79,81,0,84,83, 81,0,77,0,72,76,77,0,
+    79,0,76,79,84,0,83,79, 74,0,79,0,71,74,76,79,
+    81,0,76,79,81,84,0,88, 86,84,81,0,77,0,81,79,
+    77,0,74,77,81,0,79,77, 76,0,80,83,0,80,76,0
+  ]},
+  {bpm:152,bass:[38,38,34,33,38,41,40,33],lead:[
+    74,81,74,0,74,82,81,77, 76,74,0,81,77,76,74,0,
+    70,77,70,0,70,79,77,74, 73,76,81,0,79,76,73,0,
+    74,81,74,0,74,86,84,81, 77,84,81,0,77,76,72,0,
+    76,82,79,76,74,0,70,74, 73,0,76,0,81,79,76,73
+  ]},
+  {bpm:172,bass:[48,43,45,41,48,43,41,43],lead:[
+    84,0,79,76,79,81,84,88, 86,83,79,0,74,79,83,86,
+    88,0,84,81,76,81,84,83, 81,79,77,0,72,77,79,81,
+    84,0,79,76,79,84,88,0, 86,83,79,74,79,0,83,79,
+    81,84,81,77,76,77,79,81, 83,0,86,83,79,74,76,79
+  ]}
+]
+let audio,noise,musicBus,effectBus,beat=0,nextBeat=0
+const enabled={music:true,sound:true}
+function enableAudio(){
+  if(!enabled.music&&!enabled.sound)return
+  if(!audio){
+    try{audio=new AudioContext()}catch{return}
+    noise=audio.createBuffer(1,Math.ceil(audio.sampleRate*.09),audio.sampleRate)
+    const samples=noise.getChannelData(0)
+    for(let i=0;i<samples.length;i++)samples[i]=Math.random()*2-1
+  }
+  if(audio.state!=='running')audio.resume().catch(()=>{})
+}
+function note(bus,wave,hz,when,length,volume,endHz){
+  const gain=audio.createGain()
+  const source=wave==='noise'?audio.createBufferSource():audio.createOscillator()
+  if(wave==='noise')source.buffer=noise
+  else{
+    source.type=wave
+    source.frequency.setValueAtTime(hz,when)
+    if(endHz)source.frequency.exponentialRampToValueAtTime(endHz,when+length)
+  }
+  gain.gain.setValueAtTime(0,when)
+  gain.gain.linearRampToValueAtTime(volume,when+.005)
+  gain.gain.exponentialRampToValueAtTime(.0001,when+length)
+  source.connect(gain).connect(bus)
+  source.start(when)
+  source.stop(when+length)
 }
 function tone(freq,delay=0){
-  if(muted)return
-  const osc=audio.createOscillator(),gain=audio.createGain(),now=audio.currentTime+delay
-  osc.type='triangle'
-  osc.frequency.value=freq
-  gain.gain.setValueAtTime(.16,now)
-  gain.gain.exponentialRampToValueAtTime(.001,now+.19)
-  osc.connect(gain).connect(audio.destination)
-  osc.start(now)
-  osc.stop(now+.2)
+  if(!audio||!enabled.sound||document.hidden)return
+  if(!effectBus){
+    effectBus=audio.createGain()
+    effectBus.connect(audio.destination)
+  }
+  note(effectBus,'triangle',freq,audio.currentTime+delay,.25,.2)
+}
+function stopEffects(){
+  effectBus?.disconnect()
+  effectBus=null
+}
+function pitch(midi){return 440*2**((midi-69)/12)}
+function scheduleMusic(){
+  if(!musicBus||audio.state!=='running')return
+  const song=songs[stage],step=30/song.bpm
+  nextBeat=Math.max(nextBeat,audio.currentTime)
+  while(nextBeat<audio.currentTime+.12){
+    const i=beat%8,root=song.bass[Math.floor(beat/8)],lead=song.lead[beat]
+    if(lead)note(musicBus,'square',pitch(lead),nextBeat,step*(song.lead[beat+1]?1.3:2.4),.054)
+    if(i%2===0||stage>0&&i===5){
+      const bass=root+(i===6?7:i===2||i===5?12:0)
+      note(musicBus,'triangle',pitch(bass),nextBeat,step*2.6,.18)
+    }
+    if(i===0||i===4||stage>=2&&i===7)note(musicBus,'sine',162,nextBeat,.14,.2,46)
+    if(i%4===2)note(musicBus,'noise',0,nextBeat,.085,.065)
+    if(i%2===1)note(musicBus,'noise',0,nextBeat,.035,.032)
+    beat=(beat+1)%song.lead.length
+    nextBeat+=step
+  }
+}
+function syncMusic(restart=false){
+  if(restart)beat=0
+  musicBus?.disconnect()
+  musicBus=null
+  if(!audio||!enabled.music||state!=='running')return
+  musicBus=audio.createGain()
+  musicBus.connect(audio.destination)
+  nextBeat=audio.currentTime+.02
+  scheduleMusic()
+}
+for(const [id,label] of [['music','배경음'],['sound','효과음']]){
+  const button=$('#'+id)
+  const key='slaty.audio.'+id
+  try{enabled[id]=localStorage.getItem(key)!=='off'}catch{}
+  function refresh(){
+    button.textContent=label+(enabled[id]?' 켜짐':' 꺼짐')
+    button.setAttribute('aria-pressed',enabled[id])
+  }
+  refresh()
+  button.onclick=()=>{
+    enabled[id]=!enabled[id]
+    try{localStorage.setItem(key,enabled[id]?'on':'off')}catch{}
+    refresh()
+    enableAudio()
+    if(id==='music')syncMusic()
+    else if(enabled.sound)tone(660)
+    else stopEffects()
+  }
 }
 let runs=[]
 try{runs=JSON.parse(localStorage.getItem('slaty.runs.v2')||'[]')}catch{}
@@ -416,7 +511,10 @@ function saveRun(){
 }
 worldwide()
 function change(next){
+  const restart=state!=='paused' && next==='running'
+  stopEffects()
   state=next
+  syncMusic(restart)
   const running=state==='running'
   promptBox.hidden=running
   pause.disabled=!running && state!=='paused'
@@ -431,7 +529,7 @@ function change(next){
   try{localStorage.setItem('slaty.run.best',best)}catch{}
   saveRun()
   score()
-  tone(110)
+  ;[392,330,294,196].forEach((freq,i)=>tone(freq,i*.11))
 }
 async function action(){
   if(preparing)return
@@ -449,6 +547,7 @@ async function action(){
       player.reportValidity()
       return
     }
+    enableAudio()
     ticket=null
     runName=player.value.trim()
     if(runName){
@@ -479,6 +578,7 @@ async function action(){
     jump=-500
     score()
   }
+  if(state==='paused')enableAudio()
   change(document.hidden?'paused':'running')
   tone(523)
 }
@@ -490,6 +590,7 @@ function update(dt){
     height=altitude(distance,jump)
     if(distance===stages[stage].end){
       stage++
+      syncMusic(true)
       ;[523,659,784].forEach((f,i)=>tone(f,i*.1))
     }
     const item=obstacle(nextItem,course)
@@ -502,7 +603,7 @@ function update(dt){
   }
   score()
 }
-pause.onclick=()=>change(state==='paused'?'running':'paused')
+pause.onclick=()=>state==='paused'?action():change('paused')
 $('.game').onclick=e=>{
   if(state==='running'||state==='paused'||e.target===start)action()
 }
@@ -527,7 +628,10 @@ function frame(now){
   let dt=Math.min(.06,(now-last)/1000)
   last=now
   if(state!=='paused')time+=dt
-  if(state==='running')update(dt)
+  if(state==='running'){
+    update(dt)
+    scheduleMusic()
+  }
   draw()
   requestAnimationFrame(frame)
 }
