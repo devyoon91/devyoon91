@@ -66,7 +66,7 @@ h3{margin-bottom:12px}
 <div id="prompt" aria-live="polite"><h2>500 m를 달려 열쇠를 찾아라!</h2><div id="entry">
 <input id="player" aria-label="별명" aria-describedby="privacy" maxlength="12" placeholder="별명 (선택)" autocomplete="off" enterkeyhint="go">
 <button id="start">달리기 시작</button>
-</div><p id="privacy">별명 입력 시 전체 순위에 공개 · 비우면 내 기록만</p></div>
+</div><p id="privacy">별명 입력 시 검증 후 공개 · 비우면 내 기록만</p></div>
 </div>
 <footer><span><kbd>Space</kbd> <kbd>↑</kbd> 또는 화면 터치로 점프</span>
 <div><button id="sound">소리 켜기</button> <button id="pause" disabled>일시정지</button></div></footer>
@@ -183,10 +183,14 @@ const kinds={
   drone:{width:36,h:22,name:'드론'},
   slime:{width:32,h:22,name:'슬라임'}
 }
-function obstacle(index){
-  const pos=390+index*244+((index*71)%97)
-  const pool=pos<1500?['bug','spikes']:pos<3000?['drone','spikes','bug']:['slime','bug','drone','spikes','slime','drone','bug']
-  const type=pool[index%pool.length]
+function obstacle(index,course){
+  let v=course+Math.imul(index+1,0x9e3779b9)
+  v=Math.imul(v^(v>>>16),0x7feb352d)
+  v=Math.imul(v^(v>>>15),0x846ca68b)
+  v=(v^(v>>>16))>>>0
+  const pos=390+index*264+v%45
+  const pool=pos<1500?['bug','spikes']:pos<3000?['drone','spikes','bug']:['slime','bug','drone','spikes']
+  const type=pool[(v>>>12)%pool.length]
   return {pos,type,...kinds[type]}
 }
 function elevation(item,d){
@@ -205,6 +209,7 @@ function collision(item,d,h){
   const y=elevation(item,d)
   return h<y+item.h-3 && h+37>y
 }
+let course=0, ticket=null, runName='', preparing=false
 let state='ready',distance=0,height=0,best=0,time=0,stage=0
 let jump=-500, nextItem=0, fraction=0, hit
 try{best=Number(localStorage.getItem('slaty.run.best'))||0}catch{}
@@ -303,9 +308,9 @@ function draw(){
     rect(x,y+40,7,2,'#10152a')
   }
   sprite(bird,hero-23,y,2)
-  if(state==='ready')drawObstacle({...obstacle(0),pos:238},step)
+  if(state==='ready')drawObstacle({...obstacle(0,course),pos:238},step)
   else for(let i=nextItem;i<=nextItem+3;i++){
-    const item=obstacle(i)
+    const item=obstacle(i,course)
     if(item.pos-distance>450)break
     drawObstacle(item,step)
   }
@@ -375,6 +380,12 @@ async function worldwide(run){
     const options={signal:AbortSignal.timeout(10000),credentials:'omit'}
     if(run)Object.assign(options,{method:'POST',body:JSON.stringify(run)})
     const res=await fetch(scores,options)
+    if(run && [409,422,429].includes(res.status)){
+      if(id!==boardRequest)return
+      personal()
+      $('#notice').textContent=res.status===409?'이미 사용했거나 만료된 참가권입니다. 내 기록만 저장했어요.':'기록을 확인할 수 없어 내 기록만 저장했어요.'
+      return
+    }
     if(!res.ok)throw Error()
     const rows=await res.json()
     if(id!==boardRequest)return
@@ -387,20 +398,20 @@ async function worldwide(run){
     personal()
     $('#notice').textContent=run?'전체 순위 등록을 확인하지 못했어요. 내 기록에 저장했습니다.':'전체 순위를 불러오지 못해 내 기록을 표시합니다.'
     const retry=document.createElement('button')
-    retry.textContent='다시 시도'
-    retry.onclick=()=>worldwide(run)
+    retry.textContent=run?'전체 순위 확인':'다시 시도'
+    retry.onclick=()=>worldwide()
     $('#notice').append(' ',retry)
   }
 }
 $('#mine').onclick=personal
 $('#all').onclick=()=>worldwide()
 function saveRun(){
-  const name=player.value.trim()
+  const name=runName
   runs.push({d:distance,name:name||'푸른이',level:stages[stage].name})
   runs.sort((a,b)=>b.d-a.d)
   runs=runs.slice(0,10)
   try{localStorage.setItem('slaty.runs.v2',JSON.stringify(runs))}catch{}
-  if(name)worldwide({name,d:distance,jumps})
+  if(name && ticket)worldwide({name,d:distance,jumps,token:ticket})
   else personal()
 }
 worldwide()
@@ -422,7 +433,8 @@ function change(next){
   score()
   tone(110)
 }
-function action(){
+async function action(){
+  if(preparing)return
   if(state==='running'){
     if(distance-jump>=span(jump)){
       jumps.push(distance)
@@ -437,12 +449,37 @@ function action(){
       player.reportValidity()
       return
     }
+    ticket=null
+    runName=player.value.trim()
+    if(runName){
+      preparing=player.disabled=start.disabled=true
+      start.textContent='준비 중…'
+      try{
+        const res=await fetch(new URL('/start',scores),{
+          method:'POST',credentials:'omit',signal:AbortSignal.timeout(10000),
+          body:JSON.stringify({name:runName})
+        })
+        if(!res.ok)throw Error(String(res.status))
+        const round=await res.json()
+        if(!round.token||!Number.isInteger(round.course))throw Error()
+        course=round.course
+        ticket=round.token
+      }catch(error){
+        $('h2').textContent=error.message==='429'?'잠시 후 다시 시도해 주세요':'서버 연결 실패 · 별명을 비우면 연습 가능'
+        start.textContent='다시 시작'
+        return
+      }finally{
+        preparing=player.disabled=start.disabled=false
+      }
+    }else{
+      course=crypto.getRandomValues(new Uint32Array(1))[0]
+    }
     jumps=[]
     distance=height=stage=nextItem=fraction=0
     jump=-500
     score()
   }
-  change('running')
+  change(document.hidden?'paused':'running')
   tone(523)
 }
 function update(dt){
@@ -455,7 +492,7 @@ function update(dt){
       stage++
       ;[523,659,784].forEach((f,i)=>tone(f,i*.1))
     }
-    const item=obstacle(nextItem)
+    const item=obstacle(nextItem,course)
     if(collision(item,distance,height)){
       hit=item
       change('lost')
