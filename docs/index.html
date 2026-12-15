@@ -40,6 +40,8 @@ li:first-child,li:first-child b{color:#fefab0}
 @media(max-width:600px){section{gap:6px;font-size:11px}.board{padding:12px}#guide,.board{font-size:12px}}
 input{font:inherit;background:#0b1020;color:#fff;padding:5px 9px;border:1px solid #475777;border-radius:7px;width:9em}
 li span{color:#96acc4;font-size:12px}
+button[aria-pressed=true]{background:#21444e;color:#93f6e6;border-color:#4b948c}
+.hint{max-width:65ch}
 </style>
 <main>
 <header>
@@ -56,8 +58,10 @@ li span{color:#96acc4;font-size:12px}
 <div><button id="sound">소리 켜기</button> <button id="pause" disabled>일시정지</button></div></footer>
 <p id="guide">버그와 가시, 슬라임은 점프! 파란 드론은 아래로 통과!</p>
 <div class="board">
-<div class="row"><h3>거리 순위</h3><label>별명 <input id="player" maxlength="12" placeholder="푸른이" autocomplete="off"></label></div>
-<p id="notice"></p>
+<div class="row"><h3>거리 순위</h3><label>별명 <input id="player" maxlength="12" placeholder="선택 입력" autocomplete="off"></label></div>
+<p class="hint">별명을 입력하면 게임이 끝날 때 별명과 거리가 전체 순위에 자동 등록됩니다. 비워 두면 내 기록에만 저장됩니다.</p>
+<button id="all">전체 순위</button> <button id="mine">내 기록</button>
+<p id="notice" role="status"></p>
 <ol id="ranks"></ol>
 </div>
 </main>
@@ -335,23 +339,58 @@ function rank(rows,message){
     $('#ranks').append(li)
   })
 }
-function personal(){
-  rank(runs,runs.length?'이 브라우저에서 달린 기록 중 상위 10개입니다.':'달리기 전에 별명을 입력하면 이 브라우저에 기록이 남아요.')
-}
+let jumps=[],boardRequest=0
+const scores='https://pureuni-ranks-devyoon91.violetangel512.chatgpt.site/scores'
 const player=$('#player')
 try{player.value=localStorage.getItem('slaty.player')||''}catch{}
 player.oninput=()=>{
+  player.setCustomValidity('')
   try{localStorage.setItem('slaty.player',player.value)}catch{}
 }
+function personal(){
+  boardRequest++
+  $('#mine').setAttribute('aria-pressed','true')
+  $('#all').setAttribute('aria-pressed','false')
+  rank(runs,runs.length?'이 브라우저에서 달린 기록 중 상위 10개입니다.':'아직 달린 기록이 없어요.')
+}
+async function worldwide(run){
+  const id=++boardRequest
+  $('#mine').setAttribute('aria-pressed','false')
+  $('#all').setAttribute('aria-pressed','true')
+  rank([],run?'기록 확인 중…':'순위 불러오는 중…')
+  try{
+    const options={signal:AbortSignal.timeout(10000),credentials:'omit'}
+    if(run)Object.assign(options,{method:'POST',body:JSON.stringify(run)})
+    const res=await fetch(scores,options)
+    if(!res.ok)throw Error()
+    const rows=await res.json()
+    if(id!==boardRequest)return
+    for(const row of rows)row.level=stages.find(s=>!s.end||row.d<s.end).name
+    const place=run && rows.find(row=>row.name===run.name)
+    const message=place?'내 최고 기록 '+Math.floor(place.d/10)+' m':run?'상위 10위에 도전해 보세요.':rows.length?'별명별 최고 기록입니다.':'첫 기록에 도전해 보세요.'
+    rank(rows,message)
+  }catch{
+    if(id!==boardRequest)return
+    personal()
+    $('#notice').textContent=run?'전체 순위 등록을 확인하지 못했어요. 내 기록에 저장했습니다.':'전체 순위를 불러오지 못해 내 기록을 표시합니다.'
+    const retry=document.createElement('button')
+    retry.textContent='다시 시도'
+    retry.onclick=()=>worldwide(run)
+    $('#notice').append(' ',retry)
+  }
+}
+$('#mine').onclick=personal
+$('#all').onclick=()=>worldwide()
 function saveRun(){
-  runs.push({d:distance,name:player.value.trim()||'푸른이',level:stages[stage].name})
+  const name=player.value.trim()
+  runs.push({d:distance,name:name||'푸른이',level:stages[stage].name})
   runs.sort((a,b)=>b.d-a.d)
   runs=runs.slice(0,10)
   try{localStorage.setItem('slaty.runs.v2',JSON.stringify(runs))}catch{}
-  personal()
+  if(name)worldwide({name,d:distance,jumps})
+  else personal()
 }
-personal()
-
+worldwide()
 function change(next){
   state=next
   const running=state==='running'
@@ -373,12 +412,19 @@ function change(next){
 function action(){
   if(state==='running'){
     if(distance-jump>=span(jump)){
+      jumps.push(distance)
       jump=distance
       tone(784)
     }
     return
   }
   if(state!=='paused'){
+    if(player.value.trim()&&!/^[가-힣ㄱ-ㅎㅏ-ㅣa-zA-Z0-9_ -]{1,12}$/.test(player.value.trim())){
+      player.setCustomValidity('한글, 영문, 숫자, 공백, 밑줄, 하이픈만 입력해 주세요.')
+      player.reportValidity()
+      return
+    }
+    jumps=[]
     distance=height=stage=nextItem=fraction=0
     jump=-500
     score()
