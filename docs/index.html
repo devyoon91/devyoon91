@@ -1,0 +1,308 @@
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>푸른이의 밤샘 질주 | Slaty</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;min-height:100svh;display:grid;place-items:center;background:radial-gradient(ellipse at center,#202843,transparent 72%),#0b0e1b;color:#effaff;font:16px system-ui,sans-serif}
+main{width:min(94vw,1040px);padding:24px 0}
+header,footer,section,.brand{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.brand{justify-content:start;color:#80ece1;font:bold 14px monospace;letter-spacing:3px}
+#logo{width:44px;image-rendering:pixelated}
+h1{font-size:clamp(23px,4vw,40px);letter-spacing:-.06em;margin:10px 0 22px}
+aside{text-align:right;color:#acbdd9;font-size:14px}
+strong{display:block;color:#fefab0;font:bold clamp(20px,3vw,30px) monospace;margin-top:5px}
+.game{position:relative;border:2px solid #475777;border-radius:16px;overflow:hidden;box-shadow:0 18px 60px #0005;cursor:pointer;touch-action:manipulation;user-select:none}
+#world{display:block;width:100%;image-rendering:pixelated}
+section{position:absolute;top:6%;left:4%;right:4%;font:bold clamp(13px,2vw,19px) monospace;color:#c1edf6}
+progress{flex:1;min-width:0;height:9px;border:0;appearance:none;background:#39435c;border-radius:6px;overflow:hidden}
+progress::-webkit-progress-bar{background:#39435c}
+progress::-webkit-progress-value{background:#65ebd5}
+#prompt{position:absolute;inset:20% 0 30%;display:grid;place-content:center;text-align:center;justify-items:center;gap:clamp(8px,2vw,20px)}
+#prompt[hidden]{display:none}
+h2{font-size:clamp(16px,3vw,32px);letter-spacing:-.05em;text-shadow:0 2px 6px #060c28;margin:0}
+button{cursor:pointer;color:inherit;background:#191f34;border:1px solid #39455f;border-radius:9px;font:600 14px system-ui;padding:8px 14px}
+#start{font-size:clamp(13px,2vw,18px);background:#7ef1dc;color:#102631;box-shadow:0 4px #24968f;border:0;padding:.65em 2em}
+button:hover{filter:brightness(1.17)}
+footer{margin-top:20px;color:#b9c7df;font-size:14px;flex-wrap:wrap}
+kbd{border:1px solid #46526c;border-bottom-width:3px;border-radius:6px;padding:4px 9px;color:#e5efff}
+@media(max-width:600px){footer,aside,button{font-size:12px}footer{margin-top:12px}kbd{padding:2px 4px}button{padding:6px 8px}main{padding:10px 0}}
+</style>
+<main>
+<header>
+<div><div class="brand"><canvas id="logo" width="25" height="21"></canvas>SLATY ARCADE</div>
+<h1>푸른이의 밤샘 질주</h1></div>
+<aside>최고 기록<strong id="best"></strong></aside>
+</header>
+<div class="game">
+<canvas id="world" width="520" height="240" aria-label="키보드 위를 달리는 푸른이와 빨간 버그"></canvas>
+<section><span id="meters">000 m</span><progress max="500" value="0" aria-label="달린 거리"></progress>500 m</section>
+<div id="prompt" aria-live="polite"><h2>버그를 넘어 열쇠를 찾아라!</h2><button id="start">달리기 시작</button></div>
+</div>
+<footer><span><kbd>Space</kbd> <kbd>↑</kbd> 또는 화면 터치로 점프</span>
+<div><button id="sound">소리 켜기</button> <button id="pause" disabled>일시정지</button></div></footer>
+</main>
+<script>
+const $ = s => document.querySelector(s)
+const world = $('#world'), ctx = world.getContext('2d')
+const promptBox = $('#prompt'), start = $('#start'), pause = $('#pause')
+const palette = {
+  k:'#10152a',s:'#0d3a3f',t:'#127975',c:'#31bab3',h:'#7df6e5',w:'#f2ffff',
+  b:'#5bb5b6',n:'#252c3e',r:'#f75170',p:'#ffaaa3',d:'#af3459',y:'#fefab0',o:'#efad55'
+}
+const bird = [
+'          kkk kk',
+'         khhckcckk',
+'       kkhhhhhhhcckk',
+'      khhhccccccchhck',
+'     khhcccccccccccchk',
+'    khccccckkkkccckkkk',
+'    kccccckwwbbkkkwbbkk',
+'   kcccctkwwbkwkknbkwkk',
+'   kcctttkwwbkkkknbkkkk',
+'kk kctttttkwwbbknnkkbkk',
+'kckkttcccctkkkkknnnnkk',
+'ktkttchhcccttccckkkcck',
+' ksttccccttttccccccchk',
+'  ksttctttsttccchhhck',
+'   ksstttsstttccccctk',
+'    ksssstttttttttsk',
+'     ksssstttttsssk',
+'       kkssssssskk',
+'         kkkkkkk'
+]
+const bug = [
+'  k         k',
+'   k       k',
+'  kkkkkkkkkkk',
+' kppprrrrrrrrk',
+'krprrrrrrrrrrdk',
+'krrkkrrrrrkkrdk',
+'krrwwkrrrkwwrdk',
+'krrwwwrrrwwwrdk',
+' krrrrrrrrrrdk',
+' kddrrrrrrdddk',
+'  kkkkkkkkkkk'
+]
+const key = ['  yyyy',' yy  yy','yy    yyyyyyyyyy','yo    oyyyyyyyyy',' yy  yy    yo yo','  yyyy     oo oo']
+function sprite(rows,x,y,scale=1,c=ctx){
+  rows.forEach((row,j)=>{
+    for(let i=0;i<row.length;i++){
+      if(row[i]===' ') continue
+      c.fillStyle=palette[row[i]]
+      c.fillRect(x+i*scale,y+j*scale,scale,scale)
+    }
+  })
+}
+sprite(bird,0,1,1,$('#logo').getContext('2d'))
+function rect(x,y,w,h,color){
+  ctx.fillStyle=color
+  ctx.fillRect(Math.round(x),Math.round(y),w,h)
+}
+let seed=274
+function random(){seed=seed*16807%2147483647;return seed/2147483647}
+const stars=Array.from({length:105},()=>[random()*520,random()*144,random()*6])
+const sky=ctx.createLinearGradient(0,0,0,210)
+;['#111832','#242a58','#534482','#ca7897','#ffba85'].forEach((v,i)=>sky.addColorStop(i/4,v))
+function skyline(layer){
+  const canvas=document.createElement('canvas')
+  canvas.width=540
+  canvas.height=210
+  const c=canvas.getContext('2d')
+  for(let x=0;x<540;){
+    const w=Math.floor(10+random()*27)
+    const top=Math.floor(103+layer*28+random()*60)
+    c.fillStyle=['#51467c','#302f59','#191f3e'][layer]
+    c.fillRect(x,top,w,110)
+    c.fillRect(x+4,top-5,7,6)
+    if(random()<.35){
+      c.fillRect(x+6,top-24,1,22)
+      c.fillStyle='#ff9a99'
+      c.fillRect(x+6,top-25,2,2)
+    }
+    for(let j=top+4;j<206;j+=7)for(let i=x+3;i<x+w-3;i+=6){
+      c.fillStyle=random()<.8?'#a1bbff30':random()<.5?'#ffd49dba':'#83e9f391'
+      c.fillRect(i,j,3,3)
+    }
+    x+=w+2
+  }
+  return canvas
+}
+const city=[0,1,2].map(skyline)
+const floor=205, hero=72, finish=5000
+let state='ready', distance=0, height=0, velocity=0, obstacles=[], best=0, time=0
+try{best=Number(localStorage.getItem('slaty.run.best'))||0}catch{}
+function score(){
+  const m=Math.floor(distance/10)
+  $('#meters').textContent=String(m).padStart(3,'0')+' m'
+  $('progress').value=m
+  $('#best').textContent=best+' m'
+}
+score()
+function background(){
+  rect(0,0,520,240,sky)
+  for(const [x,y,t] of stars){
+    const shine=Math.sin(time*2+t)
+    rect(x,y,1,1,shine>0?'#fffaca':'#abbbea')
+    if(t>5.55 && shine>-.4){
+      rect(x-1,y,3,1,'#ffebb4')
+      rect(x,y-2,1,5,'#ffebb4')
+    }
+  }
+  ctx.shadowBlur=24
+  ctx.shadowColor='#ffdb89'
+  ctx.fillStyle='#fff5bf'
+  ctx.beginPath()
+  ctx.arc(434,68,21,0,Math.PI*2)
+  ctx.fill()
+  ctx.shadowBlur=0
+  for(const [x,y,w] of [[402,75,33],[394,78,60],[455,60,21],[72,83,39],[54,86,74],[93,80,10]]){
+    rect(x,y,w,3,'#a197d6aa')
+  }
+  city.forEach((layer,i)=>{
+    const x=-Math.floor(distance*[.04,.12,.28][i])%540
+    ctx.drawImage(layer,x,0)
+    ctx.drawImage(layer,x+540,0)
+  })
+  rect(0,floor,520,35,'#101529')
+  for(let i=-1;i<19;i++){
+    const index=i+Math.floor(distance/30)
+    const x=i*30-distance%30
+    rect(x,205,29,22,'#363f60')
+    rect(x+1,205,27,16,'#596285')
+    rect(x+1,205,27,2,'#b0d7ed')
+    rect(x+2,208,25,12,'#424f72')
+    rect(x+2,222,25,2,'#252d4a')
+    ctx.font='bold 9px monospace'
+    ctx.fillStyle='#bad1e9'
+    ctx.fillText('QWERTYUIOP<> '[(index+13)%13],Math.round(x)+12,217)
+  }
+  rect(0,231,520,1,'#425076')
+}
+function draw(){
+  background()
+  const step=Math.floor(distance/19)%2
+  const y=floor-42-Math.round(height)+(height?0:state==='running'?step:Math.round(Math.sin(time*4)))
+  rect(hero-19,floor,38,2,'#10152988')
+  for(const side of [-1,1]){
+    const stride=state==='running' && !height ? (step?4:-4):0
+    const x=hero+side*(6+stride)
+    rect(x,y+36,3,5,'#10152a')
+    rect(x,y+40,7,2,'#10152a')
+  }
+  sprite(bird,hero-23,y,2)
+  const visibleBugs=state==='ready'?[{x:310,size:2}]:obstacles
+  for(const {x,size} of visibleBugs){
+    if(x < -45 || x > world.width)continue
+    sprite(bug,Math.round(x),floor-size*11-3,size)
+    for(let i=0;i<3;i++)rect(x+size*(2+5*i)+step*2,floor-3,3,3,'#10152a')
+  }
+  const keyX=state==='ready'?421:Math.max(hero+28,finish-distance+hero)
+  if(keyX<520){
+    ctx.shadowColor='#ffcf54'
+    ctx.shadowBlur=6
+    sprite(key,Math.round(keyX),Math.round(148+Math.sin(time*3)*4),3)
+    ctx.shadowBlur=0
+  }
+}
+let audio, muted=true
+$('#sound').onclick=()=>{
+  audio??=new AudioContext()
+  audio.resume()
+  muted=!muted
+  $('#sound').textContent=muted?'소리 켜기':'소리 끄기'
+  tone(660)
+}
+function tone(freq,delay=0){
+  if(muted)return
+  const osc=audio.createOscillator(),gain=audio.createGain(),now=audio.currentTime+delay
+  osc.type='triangle'
+  osc.frequency.value=freq
+  gain.gain.setValueAtTime(.16,now)
+  gain.gain.exponentialRampToValueAtTime(.001,now+.19)
+  osc.connect(gain).connect(audio.destination)
+  osc.start(now)
+  osc.stop(now+.2)
+}
+function change(next){
+  state=next
+  const running=state==='running'
+  promptBox.hidden=running
+  pause.disabled=!running && state!=='paused'
+  pause.textContent=state==='paused'?'계속하기':'일시정지'
+  if(running)return
+  const paused=state==='paused'
+  start.textContent=paused?'계속하기':'다시 달리기'
+  $('h2').textContent=paused?'잠시 쉬는 중':state==='won'?'500 m 완주! 황금 열쇠 획득':Math.floor(distance/10)+' m에서 버그와 충돌!'
+  if(paused)return
+  best=Math.max(best,Math.floor(distance/10))
+  try{localStorage.setItem('slaty.run.best',best)}catch{}
+  score()
+  if(state==='won') [523,659,784,1047].forEach((f,i)=>tone(f,i*.1))
+  else tone(110)
+}
+function action(){
+  if(state==='running'){
+    if(!height){
+      velocity=340
+      height=.1
+      tone(784)
+    }
+    return
+  }
+  if(state!=='paused'){
+    distance=height=velocity=0
+    obstacles=[]
+    for(let pos=415;pos<finish-175;pos+=220+Math.random()*115){
+      obstacles.push({x:pos+hero,size:pos>900 && Math.random()<.45?3:2})
+    }
+    score()
+  }
+  change('running')
+  tone(523)
+}
+function update(dt){
+  const travel=Math.min(finish-distance,(118+distance*.026)*dt)
+  distance+=travel
+  velocity-=900*dt
+  height=Math.max(0,height+velocity*dt)
+  if(!height)velocity=0
+  for(const bug of obstacles){
+    bug.x-=travel
+    if(bug.x+4<hero+15 && bug.x+15*bug.size-4>hero-13 && height<11*bug.size-3){
+      change('lost')
+      return
+    }
+  }
+  score()
+  if(distance>=finish)change('won')
+}
+pause.onclick=()=>change(state==='paused'?'running':'paused')
+$('.game').onclick=action
+document.addEventListener('keydown',e=>{
+  if(e.code==='Space'||e.code==='ArrowUp'){
+    e.preventDefault()
+    if(!e.repeat)action()
+  }else if(e.code==='KeyP' && !e.repeat && !pause.disabled)pause.click()
+})
+document.addEventListener('visibilitychange',()=>{
+  if(document.hidden && state==='running')change('paused')
+})
+let last=performance.now()
+function frame(now){
+  let dt=Math.min(.06,(now-last)/1000)
+  last=now
+  if(state!=='paused')time+=dt
+  while(state==='running' && dt>0){
+    const step=Math.min(dt,1/120)
+    update(step)
+    dt-=step
+  }
+  draw()
+  requestAnimationFrame(frame)
+}
+requestAnimationFrame(frame)
+</script>
+</html>
+
