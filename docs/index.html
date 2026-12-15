@@ -28,6 +28,18 @@ button:hover{filter:brightness(1.17)}
 footer{margin-top:20px;color:#b9c7df;font-size:14px;flex-wrap:wrap}
 kbd{border:1px solid #46526c;border-bottom-width:3px;border-radius:6px;padding:4px 9px;color:#e5efff}
 @media(max-width:600px){footer,aside,button{font-size:12px}footer{margin-top:12px}kbd{padding:2px 4px}button{padding:6px 8px}main{padding:10px 0}}
+
+#guide,.board{font-size:14px;color:#bdcde1;line-height:1.6}
+.board{margin-top:20px;padding:15px 22px;background:#13192b;border:1px solid #313e5a;border-radius:14px}
+.row,li{display:flex;align-items:center;justify-content:space-between;gap:12px}
+h3{margin:0;color:#effaff;font-size:18px}
+ol{padding:0;margin:0}
+li{padding:8px 0;border-top:1px solid #2c3751}
+li b{color:#80ece1;margin-left:auto}
+li:first-child,li:first-child b{color:#fefab0}
+@media(max-width:600px){section{gap:6px;font-size:11px}.board{padding:12px}#guide,.board{font-size:12px}}
+input{font:inherit;background:#0b1020;color:#fff;padding:5px 9px;border:1px solid #475777;border-radius:7px;width:9em}
+li span{color:#96acc4;font-size:12px}
 </style>
 <main>
 <header>
@@ -37,11 +49,17 @@ kbd{border:1px solid #46526c;border-bottom-width:3px;border-radius:6px;padding:4
 </header>
 <div class="game">
 <canvas id="world" width="520" height="240" aria-label="키보드 위를 달리는 푸른이와 빨간 버그"></canvas>
-<section><span id="meters">000 m</span><progress max="500" value="0" aria-label="달린 거리"></progress>500 m</section>
-<div id="prompt" aria-live="polite"><h2>버그를 넘어 열쇠를 찾아라!</h2><button id="start">달리기 시작</button></div>
+<section><span id="meters">000 m</span><span id="stage"></span><progress max="500" value="0" aria-label="달린 거리"></progress><span id="goal"></span></section>
+<div id="prompt" aria-live="polite"><h2>500 m를 달려 열쇠를 찾아라!</h2><button id="start">달리기 시작</button></div>
 </div>
 <footer><span><kbd>Space</kbd> <kbd>↑</kbd> 또는 화면 터치로 점프</span>
 <div><button id="sound">소리 켜기</button> <button id="pause" disabled>일시정지</button></div></footer>
+<p id="guide">버그와 가시, 슬라임은 점프! 파란 드론은 아래로 통과!</p>
+<div class="board">
+<div class="row"><h3>거리 순위</h3><label>별명 <input id="player" maxlength="12" placeholder="푸른이" autocomplete="off"></label></div>
+<p id="notice"></p>
+<ol id="ranks"></ol>
+</div>
 </main>
 <script>
 const $ = s => document.querySelector(s)
@@ -130,18 +148,94 @@ function skyline(layer){
   return canvas
 }
 const city=[0,1,2].map(skyline)
-const floor=205, hero=72, finish=5000
-let state='ready', distance=0, height=0, velocity=0, obstacles=[], best=0, time=0
+const floor=205, hero=72
+const stages=[
+  {name:'한밤의 도시',start:0,end:1500,sky},
+  {name:'네온 골목',start:1500,end:3000,sky:gradient(['#111c39','#074661','#1d887c','#f6ce9e'])},
+  {name:'새벽 옥상',start:3000,end:5000,sky:gradient(['#302345','#944585','#e57576','#ffde92'])},
+  {name:'무한 질주',start:5000,sky:gradient(['#100c31','#382077','#375abb','#4de1cf'])}
+]
+function gradient(colors){
+  const g=ctx.createLinearGradient(0,0,0,205)
+  colors.forEach((v,i)=>g.addColorStop(i/(colors.length-1),v))
+  return g
+}
+const kinds={
+  bug:{width:30,h:23,name:'버그'},
+  spikes:{width:40,h:20,name:'가시'},
+  drone:{width:36,h:22,name:'드론'},
+  slime:{width:32,h:22,name:'슬라임'}
+}
+function obstacle(index){
+  const pos=390+index*244+((index*71)%97)
+  const pool=pos<1500?['bug','spikes']:pos<3000?['drone','spikes','bug']:['slime','bug','drone','spikes','slime','drone','bug']
+  const type=pool[index%pool.length]
+  return {pos,type,...kinds[type]}
+}
+function elevation(item,d){
+  if(item.type==='drone')return 58+Math.round(4*Math.sin(d/27))
+  if(item.type==='slime')return Math.round(17*Math.abs(Math.sin(d/39)))
+  return 0
+}
+function span(d){return Math.min(204,114+Math.floor(d/55))}
+function altitude(d,jump){
+  const t=(d-jump)/span(jump)
+  return t>=1?0:Math.round(264*t*(1-t))
+}
+function collision(item,d,h){
+  const x=item.pos-d
+  if(x>=11 || x+item.width<=-10)return false
+  const y=elevation(item,d)
+  return h<y+item.h-3 && h+37>y
+}
+let state='ready',distance=0,height=0,best=0,time=0,stage=0
+let jump=-500, nextItem=0, fraction=0, hit
 try{best=Number(localStorage.getItem('slaty.run.best'))||0}catch{}
 function score(){
   const m=Math.floor(distance/10)
-  $('#meters').textContent=String(m).padStart(3,'0')+' m'
-  $('progress').value=m
+  const level=stages[stage]
+  $('#meters').textContent=m+' m'
+  $('#stage').textContent=(stage+1)+' · '+level.name
+  $('progress').hidden=!level.end
+  $('progress').max=(level.end||distance+1)-level.start
+  $('progress').value=distance-level.start
+  $('#goal').textContent=level.end?level.end/10+' m':'황금 열쇠 획득'
   $('#best').textContent=best+' m'
 }
 score()
+function drawObstacle(item,step){
+  const x=hero+item.pos-distance
+  const y=floor-elevation(item,distance)-item.h
+  if(item.type==='bug'){
+    sprite(bug,x,y-2,2)
+    for(let i=0;i<3;i++)rect(x+2*(2+5*i)+step*2,floor-3,3,3,'#10152a')
+  }else if(item.type==='spikes'){
+    for(let i=0;i<3;i++){
+      const mid=x+7+i*13
+      for(let j=0;j<10;j++){
+        const w=Math.floor(j*.7)
+        rect(mid-w,y+j*2,2*w+2,2,'#ff8b39')
+        rect(mid-w,y+j*2,w+1,2,'#fff199')
+      }
+    }
+  }else if(item.type==='drone'){
+    for(const dx of [0,22]){
+      rect(x+dx,y,step?14:10,3,'#b1faff')
+      rect(x+dx+5,y+3,4,6,'#172840')
+    }
+    rect(x,y+8,36,10,'#488dee')
+    rect(x+5,y+6,26,16,'#8ee9ff')
+    rect(x+9,y+9,18,9,'#162342')
+    rect(x+13,y+11,10,4,'#ff576f')
+  }else{
+    rect(x,y+9,32,13,'#722ca7')
+    rect(x+3,y+4,26,15,'#c77aff')
+    rect(x+7,y,18,6,'#f1baff')
+    for(const dx of [9,20])rect(x+dx,y+8,4,6,'#201134')
+  }
+}
 function background(){
-  rect(0,0,520,240,sky)
+  rect(0,0,520,240,stages[stage].sky)
   for(const [x,y,t] of stars){
     const shine=Math.sin(time*2+t)
     rect(x,y,1,1,shine>0?'#fffaca':'#abbbea')
@@ -192,14 +286,14 @@ function draw(){
     rect(x,y+40,7,2,'#10152a')
   }
   sprite(bird,hero-23,y,2)
-  const visibleBugs=state==='ready'?[{x:310,size:2}]:obstacles
-  for(const {x,size} of visibleBugs){
-    if(x < -45 || x > world.width)continue
-    sprite(bug,Math.round(x),floor-size*11-3,size)
-    for(let i=0;i<3;i++)rect(x+size*(2+5*i)+step*2,floor-3,3,3,'#10152a')
+  if(state==='ready')drawObstacle({...obstacle(0),pos:238},step)
+  else for(let i=nextItem;i<=nextItem+3;i++){
+    const item=obstacle(i)
+    if(item.pos-distance>450)break
+    drawObstacle(item,step)
   }
-  const keyX=state==='ready'?421:Math.max(hero+28,finish-distance+hero)
-  if(keyX<520){
+  const keyX=state==='ready'?421:5000-distance+hero
+  if(keyX<520 && keyX>-50){
     ctx.shadowColor='#ffcf54'
     ctx.shadowBlur=6
     sprite(key,Math.round(keyX),Math.round(148+Math.sin(time*3)*4),3)
@@ -225,62 +319,100 @@ function tone(freq,delay=0){
   osc.start(now)
   osc.stop(now+.2)
 }
+let runs=[]
+try{runs=JSON.parse(localStorage.getItem('slaty.runs.v2')||'[]')}catch{}
+function rank(rows,message){
+  $('#notice').textContent=message
+  $('#ranks').replaceChildren()
+  rows.sort((a,b)=>b.d-a.d).slice(0,10).forEach(({d,name,level},i,list)=>{
+    const li=document.createElement('li'), b=document.createElement('b')
+    const m=Math.floor(d/10)
+    const place=list.findIndex(row=>Math.floor(row.d/10)===m)+1
+    const label=document.createElement('span')
+    label.textContent=level||''
+    li.append(place+'위 · '+name,label,b)
+    b.textContent=m+' m'
+    $('#ranks').append(li)
+  })
+}
+function personal(){
+  rank(runs,runs.length?'이 브라우저에서 달린 기록 중 상위 10개입니다.':'달리기 전에 별명을 입력하면 이 브라우저에 기록이 남아요.')
+}
+const player=$('#player')
+try{player.value=localStorage.getItem('slaty.player')||''}catch{}
+player.oninput=()=>{
+  try{localStorage.setItem('slaty.player',player.value)}catch{}
+}
+function saveRun(){
+  runs.push({d:distance,name:player.value.trim()||'푸른이',level:stages[stage].name})
+  runs.sort((a,b)=>b.d-a.d)
+  runs=runs.slice(0,10)
+  try{localStorage.setItem('slaty.runs.v2',JSON.stringify(runs))}catch{}
+  personal()
+}
+personal()
+
 function change(next){
   state=next
   const running=state==='running'
   promptBox.hidden=running
   pause.disabled=!running && state!=='paused'
   pause.textContent=state==='paused'?'계속하기':'일시정지'
+  player.disabled=running || state==='paused'
   if(running)return
   const paused=state==='paused'
   start.textContent=paused?'계속하기':'다시 달리기'
-  $('h2').textContent=paused?'잠시 쉬는 중':state==='won'?'500 m 완주! 황금 열쇠 획득':Math.floor(distance/10)+' m에서 버그와 충돌!'
+  $('h2').textContent=paused?'잠시 쉬는 중':Math.floor(distance/10)+' m · '+hit.name+' 충돌!'
   if(paused)return
   best=Math.max(best,Math.floor(distance/10))
   try{localStorage.setItem('slaty.run.best',best)}catch{}
+  saveRun()
   score()
-  if(state==='won') [523,659,784,1047].forEach((f,i)=>tone(f,i*.1))
-  else tone(110)
+  tone(110)
 }
 function action(){
   if(state==='running'){
-    if(!height){
-      velocity=340
-      height=.1
+    if(distance-jump>=span(jump)){
+      jump=distance
       tone(784)
     }
     return
   }
   if(state!=='paused'){
-    distance=height=velocity=0
-    obstacles=[]
-    for(let pos=415;pos<finish-175;pos+=220+Math.random()*115){
-      obstacles.push({x:pos+hero,size:pos>900 && Math.random()<.45?3:2})
-    }
+    distance=height=stage=nextItem=fraction=0
+    jump=-500
     score()
   }
   change('running')
   tone(523)
 }
 function update(dt){
-  const travel=Math.min(finish-distance,(118+distance*.026)*dt)
-  distance+=travel
-  velocity-=900*dt
-  height=Math.max(0,height+velocity*dt)
-  if(!height)velocity=0
-  for(const bug of obstacles){
-    bug.x-=travel
-    if(bug.x+4<hero+15 && bug.x+15*bug.size-4>hero-13 && height<11*bug.size-3){
+  fraction+=Math.min(300,136+distance*.023)*dt
+  while(fraction>=1){
+    fraction--
+    distance++
+    height=altitude(distance,jump)
+    if(distance===stages[stage].end){
+      stage++
+      ;[523,659,784].forEach((f,i)=>tone(f,i*.1))
+    }
+    const item=obstacle(nextItem)
+    if(collision(item,distance,height)){
+      hit=item
       change('lost')
       return
     }
+    if(distance>item.pos+item.width+30)nextItem++
   }
   score()
-  if(distance>=finish)change('won')
 }
 pause.onclick=()=>change(state==='paused'?'running':'paused')
 $('.game').onclick=action
 document.addEventListener('keydown',e=>{
+  if(e.target===player){
+    if(e.code==='Enter')player.blur()
+    return
+  }
   if(e.code==='Space'||e.code==='ArrowUp'){
     e.preventDefault()
     if(!e.repeat)action()
@@ -294,15 +426,10 @@ function frame(now){
   let dt=Math.min(.06,(now-last)/1000)
   last=now
   if(state!=='paused')time+=dt
-  while(state==='running' && dt>0){
-    const step=Math.min(dt,1/120)
-    update(step)
-    dt-=step
-  }
+  if(state==='running')update(dt)
   draw()
   requestAnimationFrame(frame)
 }
 requestAnimationFrame(frame)
 </script>
 </html>
-
