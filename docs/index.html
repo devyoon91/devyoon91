@@ -40,6 +40,11 @@ li:first-child,li:first-child b{color:#fefab0}
 @media(max-width:600px){section{gap:6px;font-size:11px}.board{padding:12px}#guide,.board{font-size:12px}}
 input{font:inherit;background:#0b1020;color:#fff;padding:5px 9px;border:1px solid #475777;border-radius:7px;width:9em}
 li span{color:#96acc4;font-size:12px}
+li canvas{width:46px;image-rendering:pixelated}
+li .runner{display:grid;min-width:0;overflow-wrap:anywhere}
+li b,li .place{white-space:nowrap}
+li .place{font-size:inherit;color:inherit;min-width:2.6em}
+@media(max-width:600px){li{gap:6px}li canvas{width:38px}}
 button[aria-pressed=true]{background:#21444e;color:#93f6e6;border-color:#4b948c}
 h3{margin-bottom:12px}
 #entry{display:flex;align-items:center;gap:10px}
@@ -90,7 +95,7 @@ h3{margin-bottom:12px}
 <div id="prompt" aria-live="polite"><h2>500 m를 달려 열쇠를 찾아라!</h2><div id="entry">
 <input id="player" aria-label="별명" aria-describedby="privacy" maxlength="12" placeholder="별명 (선택)" autocomplete="off" enterkeyhint="go">
 <button id="start">달리기 시작</button>
-</div><p id="privacy">별명 입력 시 검증 후 공개 · 비우면 내 기록만</p></div>
+</div><p id="privacy">별명 입력 시 거리와 스킨 공개 · 비우면 내 기록만</p></div>
 </div>
 <footer><span><kbd>Space</kbd> <kbd>↑</kbd> 또는 화면 터치로 점프</span>
 <div><button id="music">배경음</button> <button id="sound">효과음</button> <button id="pause" disabled>일시정지</button></div></footer>
@@ -320,6 +325,15 @@ function refreshCloset(redraw=true){
 refreshCloset()
 function earnStars(count){
   stars+=count
+  const lastStar=starFlights.at(-1)
+  if(lastStar&&time-lastStar.start<.32){
+    count+=lastStar.count
+    lastStar.count=0
+  }
+  starFlights.push({start:time,y:floor-height-21,count})
+  const chime=[79,83,86,91][(stars-1)%4]
+  tone(pitch(chime))
+  tone(pitch(chime+12),.065)
   const before=totalStars
   try{totalStars=Math.max(totalStars,Number(localStorage.getItem('slaty.stars.total'))||0)}catch{}
   totalStars+=count
@@ -334,8 +348,7 @@ function collect(kind){
     shield=true
   }else if(kind==='magnet')magnetEnd=distance+1000
   else if(kind==='star')earnStars(1)
-  if(kind==='star')tone(1047+stars%4*85)
-  else{
+  if(kind!=='star'){
     lootFlash={kind,start:time}
     const notes=kind==='shield'?[523,784,1047]:kind==='magnet'?[659,880,1319]:[330,165]
     notes.forEach((f,i)=>tone(f,i*.075))
@@ -370,6 +383,44 @@ function drawPickups(index,item){
     drawLoot('star',hero+ahead*(1-pull),floor-lift-(height+21-lift)*pull)
   }
 }
+let starFlights=[]
+function drawStarFlights(){
+  while(starFlights.length&&time-starFlights[0].start>.68)starFlights.shift()
+  if(!starFlights.length||reduced.matches)return
+  ctx.save()
+  for(const {start,y,count} of starFlights){
+    const age=time-start
+    const fade=Math.max(0,1-age/.43)
+    ctx.globalAlpha=fade
+    for(let i=0;i<14;i++){
+      const angle=i*2.4
+      const radius=18+(1-fade*fade)*(16+i%5*5)
+      const x=hero+Math.cos(angle)*radius-24*age
+      const sy=y+Math.sin(angle)*radius-30*age
+      if(i%3===0)sparkle(x,sy,Math.ceil(6*fade),'#fff099')
+      else rect(x,sy,3,3,i%2?'#ffaf35':'#fffde0')
+    }
+    ctx.font='bold 15px monospace'
+    ctx.fillStyle='#ffef9d'
+    ctx.lineWidth=3
+    ctx.strokeStyle='#43254c'
+    const ty=y-31-age*54
+    if(count){
+      ctx.strokeText('+'+count,hero+10,ty)
+      ctx.fillText('+'+count,hero+10,ty)
+    }
+    for(let j=5;j>=0;j--){
+      const t=(age-j*.023)/.46
+      if(t<0||t>1)continue
+      const x=hero+(28-hero)*t-25*Math.sin(t*Math.PI)
+      const sy=y+(42-y)*t*t
+      ctx.globalAlpha=1-j*.15
+      if(j===0)drawLoot('star',x,sy)
+      else sparkle(x,sy,6-j,'#ffc84a')
+    }
+  }
+  ctx.restore()
+}
 function drawInventory(){
   ctx.save()
   ctx.font='bold 13px system-ui'
@@ -380,6 +431,19 @@ function drawInventory(){
     ctx.fillText(text,x+19,47)
   }
   badge('star',19,64,String(stars))
+  for(const flight of starFlights){
+    const age=time-flight.start
+    const glow=Math.max(0,1-Math.abs(age-.46)/.22,1-age/.17)
+    if(glow<=0)continue
+    ctx.save()
+    ctx.globalAlpha=glow
+    ctx.strokeStyle='#ffe375'
+    ctx.shadowColor='#ffbd31'
+    ctx.shadowBlur=7
+    ctx.strokeRect(19.5,32.5,63,19)
+    if(!reduced.matches)sparkle(82,33,Math.ceil(6*glow),'#fff099')
+    ctx.restore()
+  }
   if(shield)badge('shield',86,42,'1')
   if(distance<magnetEnd)badge('magnet',shield?131:86,65,Math.ceil((magnetEnd-distance)/10)+' m')
   ctx.restore()
@@ -571,6 +635,7 @@ function draw(){
     ctx.translate(Math.round(shake*Math.sin(age*165)),Math.round(shake*Math.cos(age*108)))
   }
   background()
+  drawStarFlights()
   const step=Math.floor(distance/19)%2
   const fall=crash?(burst?Math.min(1,age/.52):1):0
   const lift=crash?height*(1-fall)+168*fall*(1-fall):height
@@ -754,13 +819,24 @@ try{runs=JSON.parse(localStorage.getItem('slaty.runs.v2')||'[]')}catch{}
 function rank(rows,message){
   $('#notice').textContent=message
   $('#ranks').replaceChildren()
-  rows.sort((a,b)=>b.d-a.d).slice(0,10).forEach(({d,name,level},i,list)=>{
+  rows.sort((a,b)=>b.d-a.d).slice(0,10).forEach(({d,name,level,skin},i,list)=>{
     const li=document.createElement('li'), b=document.createElement('b')
     const m=Math.floor(d/10)
     const place=list.findIndex(row=>Math.floor(row.d/10)===m)+1
+    const outfit=skins.find(s=>s.name===skin)||skins[0]
+    const avatar=document.createElement('canvas')
+    avatar.width=avatar.height=30
+    avatar.setAttribute('aria-hidden','true')
+    drawBird(3,10,1,outfit,avatar.getContext('2d'))
+    const position=document.createElement('span')
+    position.className='place'
+    position.textContent=place+'위'
+    const runner=document.createElement('div')
+    runner.className='runner'
     const label=document.createElement('span')
-    label.textContent=level||''
-    li.append(place+'위 · '+name,label,b)
+    label.textContent=[outfit.name,level].filter(Boolean).join(' · ')
+    runner.append(name,label)
+    li.append(position,avatar,runner,b)
     b.textContent=m+' m'
     $('#ranks').append(li)
   })
@@ -815,11 +891,12 @@ $('#mine').onclick=personal
 $('#all').onclick=()=>worldwide()
 function saveRun(){
   const name=runName
-  runs.push({d:distance,name:name||'푸른이',level:stages[stage].name})
+  const skin=wearing.name
+  runs.push({d:distance,name:name||'푸른이',level:stages[stage].name,skin})
   runs.sort((a,b)=>b.d-a.d)
   runs=runs.slice(0,10)
   try{localStorage.setItem('slaty.runs.v2',JSON.stringify(runs))}catch{}
-  if(name && ticket)worldwide({name,d:distance,jumps,token:ticket,items:1})
+  if(name && ticket)worldwide({name,d:distance,jumps,token:ticket,items:1,skin})
   else personal()
 }
 worldwide()
@@ -899,6 +976,7 @@ async function action(){
     jumps=[]
     unlocked=null
     stars=magnetEnd=0
+    starFlights=[]
     shield=false
     lootFlash=null
     distance=height=stage=nextItem=fraction=0
