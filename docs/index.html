@@ -625,6 +625,73 @@ function drawBurst(age){
   }
   ctx.restore()
 }
+const trailArt={
+  feather:['    wh','  whhc',' whhcc','whhcc ',' hc   ','c     '],
+  leaf:['  ggg ',' gyggl','gyggll','ggglll',' llll ','  l   '],
+  gem:['  w  ',' wyw ','wyoyw',' oyo ','  o  '],
+  moon:['  yyy ',' yy   ','yw    ','yy    ',' yy  y','  yyy ']
+}
+function drawJumpTrail(){
+  const elapsed=distance-jump
+  const length=span(jump)
+  if(reduced.matches||state==='lost'||elapsed<1||elapsed>length+54)return
+  const skin=wearing.name
+  const point=lag=>{
+    const h=altitude(Math.max(jump,distance-lag),jump)
+    return [hero-14-lag,floor-12-h+lag*.13]
+  }
+  ctx.save()
+  ctx.globalAlpha=Math.min(1,elapsed/12,(length+54-elapsed)/54)
+  const opacity=ctx.globalAlpha
+  if(skin==='빨간 목도리'||skin==='비행사'){
+    for(let i=Math.min(60,elapsed);i>=0;i-=2){
+      const [x,y]=point(i)
+      ctx.globalAlpha=opacity*(1-i/68)
+      if(skin==='빨간 목도리'){
+        const wave=y-5+Math.sin(i*.23-time*14)*i*.1
+        rect(x,wave,3,7,'#a82b55')
+        rect(x,wave,3,4,i>38&&i<45?'#ffe2a3':'#ff5364')
+        rect(x,wave,3,1,'#ffb5a7')
+      }else{
+        for(const dy of [-10,1]){
+          rect(x,y+dy,3,3,i<16?'#ff9448':'#9df0ff')
+          rect(x,y+dy,3,1,i<16?'#fff7b6':'#fff')
+        }
+        if(i>20&&i%10===0)rect(x,y-7,6,6,'#c1edf6')
+      }
+    }
+  }else{
+    for(let i=0;i<5;i++){
+      const lag=4+(i*12+elapsed)%60
+      if(lag>elapsed+4)continue
+      const [x,y]=point(lag)
+      const sy=y-6+Math.sin(lag*.18+i*3)*7
+      ctx.globalAlpha=opacity*(1-lag/95)
+      if(skin==='달빛 마법사'){
+        sparkle(x,sy,i%2?3:6,i%2?'#ffa4ff':'#b593ff')
+        rect(x+5,sy-6,2,2,'#f9cbff')
+      }else if(skin==='별빛 왕관'){
+        if(i%2)sparkle(x,sy,4,'#ffce47')
+        else sprite(trailArt.gem,Math.round(x)-5,Math.round(sy)-5,2)
+      }else{
+        const leaf=skin==='새싹'
+        ctx.save()
+        ctx.translate(Math.round(x),Math.round(sy))
+        ctx.rotate(leaf?lag*.12:Math.sin(i+lag*.1)*.8)
+        sprite(leaf?trailArt.leaf:trailArt.feather,-4,-4,i%2?1:2)
+        ctx.restore()
+        if(leaf)sparkle(x+2,sy+9,3,'#ffacca')
+        else rect(x,sy+9,2,2,'#82fff2')
+      }
+    }
+    if(skin==='달빛 마법사'&&elapsed>20){
+      ctx.globalAlpha=opacity
+      const [x,y]=point(23)
+      sprite(trailArt.moon,Math.round(x)-6,Math.round(y)-12,2)
+    }
+  }
+  ctx.restore()
+}
 function draw(){
   const age=burst?time-burst.start:0
   if(burst&&age>(burst.kind==='gold'?1.45:.8))burst=null
@@ -635,6 +702,7 @@ function draw(){
     ctx.translate(Math.round(shake*Math.sin(age*165)),Math.round(shake*Math.cos(age*108)))
   }
   background()
+  drawJumpTrail()
   drawStarFlights()
   const step=Math.floor(distance/19)%2
   const fall=crash?(burst?Math.min(1,age/.52):1):0
