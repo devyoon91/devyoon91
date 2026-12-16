@@ -60,6 +60,10 @@ h3{margin-bottom:12px}
     100%{opacity:1;transform:translateY(0)}
   }
 }
+#items{display:flex;gap:8px 20px;flex-wrap:wrap;font-size:14px;color:#c1edf6}
+#items span{display:flex;align-items:center;gap:6px}
+#items canvas{image-rendering:pixelated}
+@media(max-width:600px){#items{font-size:12px;gap:8px}}
 </style>
 <main>
 <header>
@@ -78,6 +82,11 @@ h3{margin-bottom:12px}
 <footer><span><kbd>Space</kbd> <kbd>↑</kbd> 또는 화면 터치로 점프</span>
 <div><button id="music">배경음</button> <button id="sound">효과음</button> <button id="pause" disabled>일시정지</button></div></footer>
 <p id="guide">버그와 가시, 슬라임은 점프! 파란 드론은 아래로 통과!</p>
+<div id="items">
+<span><canvas width="18" height="18" data-kind="star"></canvas><b id="starBest"></b></span>
+<span><canvas width="18" height="18" data-kind="shield"></canvas>보호막 · 충돌 1회 방어</span>
+<span><canvas width="18" height="18" data-kind="magnet"></canvas>자석 · 100m 동안 별 수집</span>
+</div>
 <div class="board">
 <h3>거리 순위</h3>
 <button id="all">전체 순위</button> <button id="mine">내 기록</button>
@@ -144,7 +153,7 @@ function rect(x,y,w,h,color){
 }
 let seed=274
 function random(){seed=seed*16807%2147483647;return seed/2147483647}
-const stars=Array.from({length:105},()=>[random()*520,random()*144,random()*6])
+const skyStars=Array.from({length:105},()=>[random()*520,random()*144,random()*6])
 const sky=ctx.createLinearGradient(0,0,0,210)
 ;['#111832','#242a58','#534482','#ca7897','#ffba85'].forEach((v,i)=>sky.addColorStop(i/4,v))
 function skyline(layer){
@@ -216,6 +225,112 @@ function collision(item,d,h){
   const y=elevation(item,d)
   return h<y+item.h-3 && h+37>y
 }
+function pickupAt(index,item,d,h){
+  if(d!==item.pos+item.width/2)return
+  if(item.type==='drone'?h>12:h<52)return
+  if(index%10===1)return 'shield'
+  if(index%5===3)return 'magnet'
+  return 'star'
+}
+const icons={
+  star:['    y    ','   ywy   ','   ywy   ','yyyywyyyy',' oyyyyyo ','  oyyyo  ','  yyoyy  ',' yo   oy '],
+  shield:['    w    ','  wwhww  ','whhchhhhw','whctwtchw','whctwtchw',' hctttch ','  hctch  ','   hch   ','    h    '],
+  magnet:['ww     ww','bb     bb','rr     rr','rp     pr','rp     pr','rr     rr',' rrrrrrr ','  ddddd  ']
+}
+let stars=0,shield=false,magnetEnd=0,lootFlash=null,starBest=0
+try{starBest=Number(localStorage.getItem('slaty.starBest'))||0}catch{}
+function collect(kind){
+  if(kind==='shield'){
+    if(shield)stars+=3
+    shield=true
+  }else if(kind==='magnet')magnetEnd=distance+1000
+  else stars++
+  if(kind==='star')tone(1047+stars%4*85)
+  else{
+    lootFlash={kind,start:time}
+    const notes=kind==='shield'?[523,784,1047]:kind==='magnet'?[659,880,1319]:[330,165]
+    notes.forEach((f,i)=>tone(f,i*.075))
+  }
+}
+function drawLoot(kind,x,y,scale=2){
+  ctx.save()
+  if(state==='running'&&kind==='star'){
+    const separation=Math.hypot(x-hero,y-(floor-height-21))
+    ctx.globalAlpha=Math.min(1,separation/25)
+  }
+  ctx.shadowColor=kind==='shield'?'#41faff':kind==='magnet'?'#ff526f':'#ffbc42'
+  ctx.shadowBlur=5
+  sprite(icons[kind],Math.round(x-4.5*scale),Math.round(y-4*scale),scale)
+  ctx.restore()
+}
+function drawPickups(index,item){
+  const center=item.pos+item.width/2
+  const drone=item.type==='drone'
+  const gap=center-distance
+  if(gap>0){
+    const kind=pickupAt(index,item,center,drone?0:66)
+    const pull=kind==='star'&&center<magnetEnd?Math.max(0,1-gap/110):0
+    const lift=drone?20:86
+    drawLoot(kind,hero+gap*(1-pull),floor-lift-(height+21-lift)*pull,kind==='star'?2:3)
+  }
+  for(const offset of [136,106]){
+    const ahead=gap-offset
+    if(ahead<=0)continue
+    const pull=center-offset<magnetEnd?Math.max(0,1-ahead/100):0
+    const lift=index%2===0?19:66
+    drawLoot('star',hero+ahead*(1-pull),floor-lift-(height+21-lift)*pull)
+  }
+}
+function drawInventory(){
+  ctx.save()
+  ctx.font='bold 13px system-ui'
+  function badge(kind,x,width,text){
+    rect(x,32,width,20,'#101529dd')
+    sprite(icons[kind],x+5,38)
+    ctx.fillStyle='#fff'
+    ctx.fillText(text,x+19,47)
+  }
+  badge('star',19,64,String(stars))
+  if(shield)badge('shield',86,42,'1')
+  if(distance<magnetEnd)badge('magnet',shield?131:86,65,Math.ceil((magnetEnd-distance)/10)+' m')
+  ctx.restore()
+}
+function drawShield(x,y){
+  ctx.save()
+  if(shield){
+    ctx.beginPath()
+    ctx.arc(x,y,26,0,Math.PI*2)
+    ctx.fillStyle='#66fff522'
+    ctx.strokeStyle='#80fff2'
+    ctx.lineWidth=2
+    ctx.fill()
+    ctx.stroke()
+    sparkle(x-17,y-18,4,'#fff')
+  }
+  if(lootFlash){
+    const age=time-lootFlash.start
+    if(age<.85&&state==='running'&&!burst){
+      const label={shield:'보호막 획득',magnet:'자석 획득',break:'충돌 방어'}
+      rect(211,33,98,22,'#101529ed')
+      ctx.fillStyle=lootFlash.kind==='magnet'?'#ffb8bb':'#80fff2'
+      ctx.textAlign='center'
+      ctx.font='bold 13px system-ui'
+      ctx.fillText(label[lootFlash.kind],260,49)
+    }
+    if(age<.45&&!reduced.matches){
+      ctx.globalAlpha=1-age/.45
+      for(let i=0;i<9;i++){
+        const r=22+age*69,a=i*Math.PI*2/9
+        sparkle(x+r*Math.cos(a),y+r*Math.sin(a),4,lootFlash.kind==='magnet'?'#ff9faa':'#80fff2')
+      }
+    }
+  }
+  ctx.restore()
+}
+for(const icon of document.querySelectorAll('#items canvas')){
+  sprite(icons[icon.dataset.kind],0,0,2,icon.getContext('2d'))
+}
+$('#starBest').textContent='별 최고 '+starBest+'개'
 let course=0, ticket=null, runName='', preparing=false
 let state='ready',distance=0,height=0,best=0,time=0,stage=0
 let jump=-500, nextItem=0, fraction=0, hit
@@ -265,7 +380,7 @@ function drawObstacle(item,step){
 }
 function background(){
   rect(0,0,520,240,stages[stage].sky)
-  for(const [x,y,t] of stars){
+  for(const [x,y,t] of skyStars){
     const shine=Math.sin(time*2+t)
     rect(x,y,1,1,shine>0?'#fffaca':'#abbbea')
     if(t>5.55 && shine>-.4){
@@ -385,18 +500,24 @@ function draw(){
   }
   sprite(bird,hero-23,y,2)
   ctx.restore()
+  drawShield(birdX,y+21)
   if(crash&&fall===1){
     for(let i=0;i<3;i++){
       const a=time*4+i*Math.PI*2/3
       sparkle(birdX+18*Math.cos(a),y-7+4*Math.sin(a),4,'#ffdc61')
     }
   }
-  if(state==='ready')drawObstacle({...obstacle(0,course),pos:238},step)
+  if(state==='ready'){
+    drawObstacle({...obstacle(0,course),pos:238},step)
+    for(const x of [132,160,188])drawLoot('star',x,182)
+  }
   else for(let i=nextItem;i<=nextItem+3;i++){
     const item=obstacle(i,course)
+    drawPickups(i,item)
     if(item.pos-distance>450)break
     drawObstacle(item,step)
   }
+  if(state!=='ready')drawInventory()
   const keyX=state==='ready'?421:5000-distance+hero-24
   if(keyX<520 && stage<3){
     const pull=Math.max(0,1-(5000-distance)/80)
@@ -608,7 +729,7 @@ function saveRun(){
   runs.sort((a,b)=>b.d-a.d)
   runs=runs.slice(0,10)
   try{localStorage.setItem('slaty.runs.v2',JSON.stringify(runs))}catch{}
-  if(name && ticket)worldwide({name,d:distance,jumps,token:ticket})
+  if(name && ticket)worldwide({name,d:distance,jumps,token:ticket,items:1})
   else personal()
 }
 worldwide()
@@ -630,6 +751,9 @@ function change(next){
   $('h2').textContent=paused?'잠시 쉬는 중':Math.floor(distance/10)+' m · '+hit.name+' 충돌!'
   if(paused)return
   best=Math.max(best,Math.floor(distance/10))
+  starBest=Math.max(starBest,stars)
+  $('#starBest').textContent='별 최고 '+starBest+'개'
+  try{localStorage.setItem('slaty.starBest',starBest)}catch{}
   try{localStorage.setItem('slaty.run.best',best)}catch{}
   saveRun()
   score()
@@ -679,6 +803,9 @@ async function action(){
       course=crypto.getRandomValues(new Uint32Array(1))[0]
     }
     jumps=[]
+    stars=magnetEnd=0
+    shield=false
+    lootFlash=null
     distance=height=stage=nextItem=fraction=0
     jump=-500
     score()
@@ -705,10 +832,24 @@ function update(dt){
     }
     const item=obstacle(nextItem,course)
     if(collision(item,distance,height)){
+      if(shield){
+        shield=false
+        collect('break')
+        nextItem++
+        continue
+      }
       hit=item
       change('lost')
       return
     }
+    const gap=item.pos+item.width/2-distance
+    if(gap===136||gap===106){
+      const lift=nextItem%2===0?19:66
+      if(distance<magnetEnd||Math.abs(height+21-lift)<=23)collect('star')
+    }
+    const kind=pickupAt(nextItem,item,distance,height)
+    if(kind)collect(kind)
+    else if(gap===0&&distance<magnetEnd&&pickupAt(nextItem,item,distance,item.type==='drone'?0:66)==='star')collect('star')
     if(distance>item.pos+item.width+30)nextItem++
   }
   score()
