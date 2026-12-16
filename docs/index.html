@@ -53,6 +53,13 @@ h3{margin-bottom:12px}
   #start{padding:7px 12px}
   #prompt{gap:6px}
 }
+@media(prefers-reduced-motion:no-preference){
+  #prompt.crash{animation:result .44s ease-out}
+  @keyframes result{
+    0%,45%{opacity:0;transform:translateY(12px)}
+    100%{opacity:1;transform:translateY(0)}
+  }
+}
 </style>
 <main>
 <header>
@@ -296,11 +303,80 @@ function background(){
   }
   rect(0,231,520,1,'#425076')
 }
+const reduced=matchMedia('(prefers-reduced-motion: reduce)')
+let burst=null
+function burstAt(kind,x,y){
+  burst={kind,x,y,start:time}
+}
+function sparkle(x,y,r,color){
+  rect(x-r,y-1,r*2,2,color)
+  rect(x-1,y-r,2,r*2,color)
+  rect(x-1,y-1,2,2,'#fff')
+}
+function drawBurst(age){
+  const {x,y,kind}=burst
+  const gold=kind==='gold'
+  const palette=gold?['#fffbd1','#ffc13a','#fff','#ffdf68']:['#ff5975','#ffac6b','#fff4cf','#7af5e4']
+  ctx.save()
+  if(!reduced.matches){
+    const fade=Math.max(0,1-age/.8)
+    if(age<.34){
+      ctx.globalAlpha=1-age/.34
+      ctx.strokeStyle=palette[1]
+      ctx.lineWidth=5-age*13
+      ctx.beginPath()
+      ctx.arc(x,y,12+age*205,0,Math.PI*2)
+      ctx.stroke()
+    }
+    ctx.globalAlpha=fade
+    for(let i=0;i<36;i++){
+      const angle=i*2.4
+      const r=12+(80+i*53%175)*age
+      const sx=x+Math.cos(angle)*r,sy=y+Math.sin(angle)*r+145*age*age
+      if(i%3===0)sparkle(sx,sy,Math.ceil(6*fade),palette[i%4])
+      else rect(sx,sy,4,4,palette[i%4])
+    }
+  }
+  if(gold){
+    ctx.globalAlpha=Math.min(1,(1.45-age)*4)
+    const top=reduced.matches?42:42+Math.round(14*Math.max(0,1-age*6)**2)
+    rect(169,top,182,37,'#ffcd53')
+    rect(171,top+2,178,33,'#302345')
+    sprite(key,181,top+12,2)
+    ctx.font='bold 17px system-ui'
+    ctx.fillStyle='#fff5a8'
+    ctx.fillText('황금 열쇠 획득!',222,top+25)
+    sparkle(168,top,6,'#ffdd66')
+    sparkle(351,top+37,5,'#ffdd66')
+  }else{
+    ctx.globalAlpha=.62*Math.max(0,1-age/.72)
+    const edge=ctx.createRadialGradient(260,120,80,260,120,274)
+    edge.addColorStop(0,'transparent')
+    edge.addColorStop(1,'#ff385f')
+    rect(0,0,520,240,edge)
+  }
+  ctx.restore()
+}
 function draw(){
+  const age=burst?time-burst.start:0
+  if(burst&&age>(burst.kind==='gold'?1.45:.8))burst=null
+  const crash=state==='lost'&&!reduced.matches
+  ctx.save()
+  if(crash&&burst&&age<.2){
+    const shake=4*(1-age/.2)
+    ctx.translate(Math.round(shake*Math.sin(age*165)),Math.round(shake*Math.cos(age*108)))
+  }
   background()
   const step=Math.floor(distance/19)%2
-  const y=floor-42-Math.round(height)+(height?0:state==='running'?step:Math.round(Math.sin(time*4)))
-  rect(hero-19,floor,38,2,'#10152988')
+  const fall=crash?(burst?Math.min(1,age/.52):1):0
+  const lift=crash?height*(1-fall)+168*fall*(1-fall):height
+  const y=floor-42-Math.round(lift)+(height||crash?0:state==='running'?step:Math.round(Math.sin(time*4)))
+  const birdX=hero-Math.round(fall*30)
+  rect(birdX-19,floor,38,2,'#10152988')
+  ctx.save()
+  ctx.translate(birdX,y+21)
+  if(crash)ctx.rotate(-1.15*Math.sin(fall*Math.PI)-.28*fall)
+  ctx.translate(-hero,-y-21)
   for(const side of [-1,1]){
     const stride=state==='running' && !height ? (step?4:-4):0
     const x=hero+side*(6+stride)
@@ -308,19 +384,30 @@ function draw(){
     rect(x,y+40,7,2,'#10152a')
   }
   sprite(bird,hero-23,y,2)
+  ctx.restore()
+  if(crash&&fall===1){
+    for(let i=0;i<3;i++){
+      const a=time*4+i*Math.PI*2/3
+      sparkle(birdX+18*Math.cos(a),y-7+4*Math.sin(a),4,'#ffdc61')
+    }
+  }
   if(state==='ready')drawObstacle({...obstacle(0,course),pos:238},step)
   else for(let i=nextItem;i<=nextItem+3;i++){
     const item=obstacle(i,course)
     if(item.pos-distance>450)break
     drawObstacle(item,step)
   }
-  const keyX=state==='ready'?421:5000-distance+hero
-  if(keyX<520 && keyX>-50){
+  const keyX=state==='ready'?421:5000-distance+hero-24
+  if(keyX<520 && stage<3){
+    const pull=Math.max(0,1-(5000-distance)/80)
+    const keyY=148+Math.sin(time*3)*4
     ctx.shadowColor='#ffcf54'
     ctx.shadowBlur=6
-    sprite(key,Math.round(keyX),Math.round(148+Math.sin(time*3)*4),3)
+    sprite(key,Math.round(keyX),Math.round(keyY+(y+12-keyY)*pull),3)
     ctx.shadowBlur=0
   }
+  if(burst)drawBurst(age)
+  ctx.restore()
 }
 const songs=[
   {bpm:116,bass:[48,43,45,41,48,40,41,43],lead:[
@@ -387,6 +474,21 @@ function tone(freq,delay=0){
 function stopEffects(){
   effectBus?.disconnect()
   effectBus=null
+}
+function playCue(gold){
+  if(!audio||!enabled.sound||document.hidden)return
+  const melody=gold?[72,76,79,84,88,91,96]:[67,63,60,55,48]
+  melody.forEach((m,i)=>tone(pitch(m),i*(gold ? .065 : .105)))
+  const now=audio.currentTime
+  if(gold){
+    note(effectBus,'sine',523,now,.17,.19,2093)
+    note(effectBus,'triangle',262,now,.46,.21)
+    for(const m of [72,79,88])note(effectBus,'triangle',pitch(m),now+.39,.86,.16)
+  }else{
+    note(effectBus,'noise',0,now,.09,.32)
+    note(effectBus,'sine',220,now,.36,.39,38)
+    note(effectBus,'square',390,now+.1,.52,.085,65)
+  }
 }
 function pitch(midi){return 440*2**((midi-69)/12)}
 function scheduleMusic(){
@@ -511,9 +613,11 @@ function saveRun(){
 }
 worldwide()
 function change(next){
-  const restart=state!=='paused' && next==='running'
+  const restart=state==='ready'||state==='lost'
   stopEffects()
   state=next
+  promptBox.classList.toggle('crash',state==='lost')
+  if(restart)burst=null
   syncMusic(restart)
   const running=state==='running'
   promptBox.hidden=running
@@ -529,7 +633,8 @@ function change(next){
   try{localStorage.setItem('slaty.run.best',best)}catch{}
   saveRun()
   score()
-  ;[392,330,294,196].forEach((freq,i)=>tone(freq,i*.11))
+  burstAt('crash',hero+13,floor-height-16)
+  playCue(false)
 }
 async function action(){
   if(preparing)return
@@ -591,7 +696,12 @@ function update(dt){
     if(distance===stages[stage].end){
       stage++
       syncMusic(true)
-      ;[523,659,784].forEach((f,i)=>tone(f,i*.1))
+      if(stage===3){
+        burstAt('gold',hero,floor-height-21)
+        playCue(true)
+      }else{
+        ;[523,659,784].forEach((f,i)=>tone(f,i*.1))
+      }
     }
     const item=obstacle(nextItem,course)
     if(collision(item,distance,height)){
