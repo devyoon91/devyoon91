@@ -8,6 +8,6 @@
 
 <p align="center">
   <a href="https://devyoon91.github.io/devyoon91/">
-    <img src="https://pureuni-ranks-devyoon91.violetangel512.chatgpt.site/ranks.svg?v=3" width="100%" alt="푸른이의 밤샘 질주 전체 순위 상위 10명">
+    <img src="https://pureuni-ranks-devyoon91.violetangel512.chatgpt.site/ranks.svg?v=4" width="100%" alt="푸른이의 밤샘 질주 전체 순위와 보스 처치 기록">
   </a>
 </p>

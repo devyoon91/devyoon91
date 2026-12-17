@@ -82,6 +82,17 @@ h3{margin-bottom:12px}
 #skins [aria-pressed=true] small{color:#93f6e6}
 #skins button:focus-visible{outline:2px solid #fff}
 @media(max-width:640px){#skins{grid-template-columns:repeat(3,1fr)}#skins canvas{width:48px}}
+#secret{position:absolute;inset:0;background:#060e1af7;color:#86ffcf;display:grid;place-content:center;justify-items:center;gap:clamp(5px,1vw,12px);font:bold clamp(12px,2vw,22px) monospace;animation:reveal .4s .75s both}
+@media(max-width:430px){#secret{gap:3px;font-size:11px}#secretKey{width:32px}}
+#secret[hidden]{display:none}
+#secret b{color:#fefab0}
+#secret button{background:#78efde;color:#102631}
+@keyframes reveal{from{opacity:0}to{opacity:1}}
+#missions{margin-top:14px;padding:12px;background:#151d34;border-radius:10px;font-size:14px;color:#bfd3ea}
+#missions summary{cursor:pointer;color:#ffdf96;font-weight:bold}
+#missions p{margin:9px 0 0}
+#skins button{min-width:0}
+#keyStatus{font-size:13px;color:#fefab0}
 </style>
 <main>
 <header>
@@ -92,10 +103,11 @@ h3{margin-bottom:12px}
 <div class="game">
 <canvas id="world" width="520" height="240" aria-label="키보드 위를 달리는 푸른이와 빨간 버그"></canvas>
 <section><span id="meters">000 m</span><span id="stage"></span><progress max="500" value="0" aria-label="달린 거리"></progress><span id="goal"></span></section>
-<div id="prompt" aria-live="polite"><h2>500 m를 달려 열쇠를 찾아라!</h2><div id="entry">
+<div id="prompt" aria-live="polite"><h2>500 m에서 첫 보스에 도전!</h2><div id="entry">
 <input id="player" aria-label="별명" aria-describedby="privacy" maxlength="12" placeholder="별명 (선택)" autocomplete="off" enterkeyhint="go">
 <button id="start">달리기 시작</button>
 </div><p id="privacy">별명 입력 시 거리와 스킨 공개 · 비우면 내 기록만</p></div>
+<div id="secret" hidden tabindex="-1" role="dialog" aria-label="관리자 AI 처치"><canvas id="secretKey" width="48" height="18"></canvas><div>&gt; AI DETECTED</div><div>&gt; FINAL CHALLENGE COMPLETE</div><div>&gt; ACCESS GRANTED</div><b>Welcome, Human. · 비밀 열쇠 획득</b><button id="continue">무한 질주 계속하기</button></div>
 </div>
 <footer><span><kbd>Space</kbd> <kbd>↑</kbd> 또는 화면 터치로 점프</span>
 <div><button id="music">배경음</button> <button id="sound">효과음</button> <button id="pause" disabled>일시정지</button></div></footer>
@@ -105,10 +117,14 @@ h3{margin-bottom:12px}
 <span><canvas width="18" height="18" data-kind="shield"></canvas>보호막 · 충돌 1회 방어</span>
 <span><canvas width="18" height="18" data-kind="magnet"></canvas>자석 · 100m 동안 별 수집</span>
 </div>
+<details id="missions"><summary>500m마다 보스전 · 황금별로 자동 반격</summary>
+<p>바닥 공격은 뛰어넘고 공중 공격은 아래로 지나가세요. 황금별로 체력을 모두 깎으면 전용 스킨과 별을 얻습니다. 공격 10번 안에 잡지 못하면 보스가 도망갑니다.</p>
+<p>500m 이후에는 보호막이 절반만 나오고 보스전에서는 새로 나오지 않습니다. 1,000m부터는 장애물이 붙어서 나옵니다.</p>
+<p>2,500m와 3,500~4,500m에서는 보스와 다시 만납니다. 5,000m에서 관리자 AI를 이기면 비밀 열쇠를 얻습니다.</p></details>
 <div id="closet" class="board">
 <header><h3>푸른이 옷장</h3><span id="total"></span></header>
 <p id="goalSkin" role="status"></p>
-<div id="skins"></div>
+<div id="skins"></div><p id="keyStatus"></p>
 </div>
 <div class="board">
 <h3>거리 순위</h3>
@@ -186,7 +202,13 @@ const skins=[
   ]],[5,12,['uvvvvvvvvvyyyvv',' uuuuuuuuuoyou','          o']]]},
   {name:'별빛 왕관',cost:120,parts:[[5,-6,[
     '       y',' y    yoy    y','kok   kok   kok','kook koyok kook','kyookoyyyokooyk',' kyyyooroooyyk',' koooorrrooook',' kyyyyyyyyyyyk','  koooooooook'
-  ]],[4,12,['wwwwwwwwwwwwwwww','drrdrrdyyydrrdrr',' ddddddoooddddd']]]}
+  ]],[4,12,['wwwwwwwwwwwwwwww','drrdrrdyyydrrdrr',' ddddddoooddddd']]]},
+  {name:'버그 사냥꾼',boss:0,parts:[[4,-3,['  kk      kk','   kr    rk','    kkkkkk','  krrrrrrrrkk',' krpppprrrrrrk','kddddddddddddddkk','  kyyyyyyyyyyyyyyk']],[4,12,['rrrkkrrrkkrrrkk',' ddddddddddddd']]]},
+  {name:'사이버',boss:1,parts:[[3,-3,['  w','  h','  c kkkkkkk','  ckbbhhhhbkk','  kkktttttttkk',' kbbbkk','khhcchk','khkcctk',' ktttk']],[5,12,['bchhhhccchhhhc',' tccbbbhhbbbc']]]},
+  {name:'투명 슬라임',boss:2,parts:[[3,-5,['      wwwww','    wvvvvvvvw','  wvvwwvvvvvvw',' wvvvkkvvvkkvvw','wvvvvvvvvvvvvvvw','wvvvvvvvvvvvvvvvw',' vvuvvvvuvvvuvvv',' vv     v    vv','  v']],[4,13,['vvvvuvvvvvuvvvvv',' uuvvuuuvvuuuvv']]]},
+  {name:'불꽃',boss:3,parts:[[3,-8,['       r','      rr    r','   r  ror  rr','  rr roor ror','  roroyor roor',' rrooyyyoroyor',' royoyyyyyyyorr','rooyyyyyyyyyyoor',' rrrrrrrrrrrrrr',' dddddddddddddd']],[6,12,['ryoyoyoyoyoyor','  rrrrrrrrrr']]]},
+  {name:'그림자',boss:4,parts:[[2,-3,['     u      u','    ukku  ukku','    ukkkkkkkku','  ukkkkkkkkkkkku',' ukkkuuuuuuuuukku','ukkuvvvvvvvvvvvuku','uku','uku','ukv']],[4,12,['uukkkkkvvvvvvkkku',' uukkkkkkkkkkuuu','  uuuuvvvvvvuu']]]},
+  {name:'관리자',boss:5,parts:[[3,-8,['        y','     y  o  y','   yyyyoyoyyyy','  yo         oy','   yyyyyyyyyyy','        h','    h   c   h','    chhhhhhhc','   hyyyyyyyyyh','    ooooooooo']],[3,6,['yyk','yok','yok','yyk']],[4,12,['yyyyywhhhh wyyyyy',' oooowwhhwwoooo','      wyyw']]]}
 ]
 function drawBird(x,y,size,skin,c=ctx){
   sprite(bird,x,y,size,c)
@@ -231,12 +253,33 @@ const stages=[
   {name:'한밤의 도시',start:0,end:1500,sky},
   {name:'네온 골목',start:1500,end:3000,sky:gradient(['#111c39','#074661','#1d887c','#f6ce9e'])},
   {name:'새벽 옥상',start:3000,end:5000,sky:gradient(['#302345','#944585','#e57576','#ffde92'])},
-  {name:'무한 질주',start:5000,sky:gradient(['#100c31','#382077','#375abb','#4de1cf'])}
+  {name:'무한 질주',start:5000,end:10000,sky:gradient(['#100c31','#382077','#375abb','#4de1cf'])},
+  {name:'심야 전산실',start:10000,sky:gradient(['#090e20','#18263b','#186054','#53ddbc'])}
 ]
 function gradient(colors){
   const g=ctx.createLinearGradient(0,0,0,205)
   colors.forEach((v,i)=>g.addColorStop(i/(colors.length-1),v))
   return g
+}
+const bosses=[
+  {name:'거대 버그',color:'#ff7788',pattern:['wave','wave','wave']},
+  {name:'고장 난 드론',color:'#75eaff',pattern:['beam','laser','beam','beam','laser']},
+  {name:'슬라임 킹',color:'#d3a1ff',pattern:['split','split','slime']},
+  {name:'폭주한 서버',color:'#ffab56',pattern:['fire','spark','fire','fire','spark']},
+  {name:'그림자 푸른이',color:'#bb9bff',pattern:['echo','shade','echo','echo','shade']},
+  {name:'관리자 AI',color:'#ffe776',pattern:['wave','beam','split','spark','fire','echo','shade','laser']}
+]
+const encounters=[0,1,2,3,0,4,1,2,3,5]
+const attacks={
+  wave:['bug','충격파'],beam:['drone','공중 레이저'],laser:['spikes','지면 레이저'],
+  split:['slime','분열 슬라임'],slime:['slime','슬라임'],fire:['bug','불덩이'],
+  spark:['drone','전기'],echo:['bug','그림자'],shade:['drone','그림자']
+}
+function bossHP(round){return 3+Math.floor((round-1)/3)}
+function bossName(round){return bosses[encounters[round-1]].name}
+function battleLabel(wins){
+  if(!wins?.length)return '처치 0회'
+  return wins.length+'회 · '+bossName(wins[wins.length-1])
 }
 const kinds={
   bug:{width:30,h:23,name:'버그'},
@@ -249,6 +292,18 @@ function obstacle(index,course){
   v=Math.imul(v^(v>>>16),0x7feb352d)
   v=Math.imul(v^(v>>>15),0x846ca68b)
   v=(v^(v>>>16))>>>0
+  if(index>=18){
+    const round=1+Math.floor((index-18)/20)
+    const slot=(index-18)%20
+    const pos=round*5000+390+slot*232+v%12
+    const boss=round<=encounters.length&&slot<10?round:0
+    const pattern=boss?bosses[encounters[round-1]].pattern:null
+    const attack=pattern?.[slot%pattern.length]
+    const pair=round>=2&&slot%5<2
+    const type=attack?attacks[attack][0]:pair?(slot%5===0?'spikes':'slime'):['slime','bug','drone','spikes'][(v>>>12)%4]
+    const width=pair&&!attack?64:attack==='split'?52:kinds[type].width
+    return {pos,type,...kinds[type],width,boss,attack,slot,name:attack?attacks[attack][1]:kinds[type].name}
+  }
   const pos=390+index*264+v%45
   const pool=pos<1500?['bug','spikes']:pos<3000?['drone','spikes','bug']:['slime','bug','drone','spikes']
   const type=pool[(v>>>12)%pool.length]
@@ -273,7 +328,8 @@ function collision(item,d,h){
 function pickupAt(index,item,d,h){
   if(d!==item.pos+item.width/2)return
   if(item.type==='drone'?h>12:h<52)return
-  if(index%10===1)return 'shield'
+  if(item.boss)return 'gold'
+  if(item.pos<5000?index%10===1:item.slot===13)return 'shield'
   if(index%5===3)return 'magnet'
   return 'star'
 }
@@ -284,11 +340,211 @@ const icons={
 }
 let stars=0,shield=false,magnetEnd=0,lootFlash=null,starBest=0
 try{starBest=Number(localStorage.getItem('slaty.starBest'))||0}catch{}
+let wins=[],battle=null,shot=null,prize=null,ending=false
+const trophies=new Set()
+try{
+  for(const id of JSON.parse(localStorage.getItem('slaty.bossSkins')||'[]')){
+    if(Number.isInteger(id)&&bosses[id])trophies.add(id)
+  }
+}catch{}
+function owns(skin){
+  return skin.boss===undefined?skin.cost<=totalStars:trophies.has(skin.boss)
+}
+function beginBattle(round){
+  const id=encounters[round-1]
+  battle={round,id,hp:bossHP(round),...bosses[id]}
+  shot=prize=null
+  syncMusic(true)
+  ;[165,110,82].forEach((hz,i)=>tone(hz,i*.13))
+}
+function counter(){
+  if(!battle)return
+  shot={at:time,y:floor-height-20}
+  battle.hp--
+  tone(1175,.08)
+  if(battle.hp)return
+  const {id,round,name,color}=battle
+  wins.push(round)
+  const fresh=!trophies.has(id)
+  trophies.add(id)
+  try{localStorage.setItem('slaty.bossSkins',JSON.stringify([...trophies]))}catch{}
+  const costume=skins.find(s=>s.boss===id)
+  if(fresh)unlocked=costume.name
+  const bonus=5+round
+  prize={at:time,color,won:true,title:name+' 처치',detail:(fresh?costume.name+' 해금 · ':'')+'별 +'+bonus}
+  battle=null
+  earnStars(bonus)
+  refreshCloset()
+  syncMusic(true)
+  playCue(true)
+  if(id===5){
+    ending=true
+    pause.disabled=true
+    syncMusic()
+    $('#secret').hidden=false
+    $('#secret').focus({preventScroll:true})
+    $('#keyStatus').textContent='비밀 열쇠 획득'
+  }
+}
+function continueRun(){
+  if(!ending||document.hidden)return
+  ending=false
+  $('#secret').hidden=true
+  pause.disabled=false
+  last=performance.now()
+  syncMusic(true)
+}
+function drawRaid(){
+  const x=427,y=92+Math.round(4*Math.sin(time*5))
+  ctx.save()
+  if(battle){
+    const {id,name,color,round,hp}=battle
+    rect(0,0,520,205,'#09021c77')
+    rect(202,31,305,26,'#100e24ee')
+    ctx.fillStyle='#fff'
+    ctx.font='bold 13px system-ui'
+    ctx.fillText(name,210,49)
+    const max=bossHP(round)
+    for(let i=0;i<max;i++)rect(322+i*174/max,39,Math.floor(174/max)-3,10,i<hp?color:'#41415d')
+    const item=obstacle(nextItem,course)
+    const gap=item.pos-distance
+    if(item.boss===round&&gap>0&&gap<365){
+      const high=item.type==='drone'
+      const line=high?133:201
+      ctx.globalAlpha=.55+.26*Math.sin(time*12)
+      for(let a=hero+24;a<Math.min(hero+gap,406);a+=12)rect(a,line,8,2,high?'#84faff':'#ff9470')
+      ctx.globalAlpha=1
+      rect(214,69,108,24,'#100e24d9')
+      ctx.fillStyle=high?'#8ff6ff':'#ffd496'
+      ctx.font='bold 14px system-ui'
+      ctx.textAlign='center'
+      ctx.fillText(high?'그대로 통과':'점프!',268,86)
+    }
+    ctx.save()
+    let dy=0
+    if(id===0)dy=Math.max(0,1-Math.abs(gap-300)/55)*45
+    if(id===4)dy=41-height*.7
+    ctx.translate(x,y+Math.round(dy))
+    ctx.shadowColor=color
+    ctx.shadowBlur=2
+    if(shot&&time-shot.at>.17&&time-shot.at<.35){
+      ctx.translate(6*Math.sin((time-shot.at)*90),0)
+      sparkle(-25,5,13,'#ffdb8e')
+    }
+    if(id===0){
+      sprite(bug,-45,-23,6)
+      for(const side of [-1,1]){
+        rect(side*46-8,2,16,19,'#ff506d')
+        rect(side*46-10,12,20,7,'#ff9b92')
+      }
+    }else if(id===1){
+      for(const side of [-1,1]){
+        rect(side*35-17,-25,34,4,color)
+        rect(side*35-4,-21,8,20,'#527598')
+      }
+      rect(-45,-7,90,19,'#488dee')
+      rect(-30,-16,60,38,color)
+      rect(-21,-9,42,22,'#1c2239')
+      rect(-14,-3,28,9,'#ff527a')
+      rect(-7,22,14,10,'#8754ce')
+    }else if(id===2){
+      rect(-42,1,84,28,'#8848b9')
+      rect(-35,-13,70,35,'#bf79fb')
+      rect(-24,-20,48,12,color)
+      for(const a of [-16,9])rect(a,-4,8,12,'#1a1230')
+      sprite(skins[5].parts[0][2],-15,-34,2)
+    }else if(id===3){
+      for(let i=0;i<3;i++){
+        rect(-34,-23+i*19,68,17,'#332941')
+        rect(-30,-20+i*19,6,9,i===1?'#ff394f':color)
+        for(let k=0;k<6;k++)rect(-17+k*7,-18+i*19,4,6,'#df582d')
+      }
+      for(let i=0;i<6;i++)rect(-32+i*11,-24-Math.abs(Math.sin(time*8+i))*10,7,9,color)
+    }else if(id===4){
+      ctx.scale(-1,1)
+      ctx.filter='hue-rotate(100deg) brightness(.75)'
+      drawBird(-36,-26,3,skins[10])
+    }else{
+      rect(-49,-22,98,53,'#efb355')
+      rect(-44,-18,88,44,'#112537')
+      rect(-12,31,24,6,'#fcdf83')
+      ctx.textAlign='center'
+      ctx.font='bold 22px monospace'
+      ctx.fillStyle='#78ffce'
+      ctx.fillText('> AI_',0,11)
+      sprite(skins[5].parts[0][2],-15,-36,2)
+    }
+    ctx.restore()
+  }
+  if(shot&&time-shot.at<.24){
+    const t=(time-shot.at)/.24
+    const sx=hero+(x-hero)*t,sy=shot.y+(y-shot.y)*t-23*Math.sin(t*Math.PI)
+    for(let i=1;i<5;i++)sparkle(sx-9*i,sy+i*2,5-i,'#ffc953')
+    drawLoot('star',sx,sy,3)
+  }
+  if(prize){
+    const age=time-prize.at-.18
+    if(age>=0&&age<1.7){
+      if(!reduced.matches&&prize.won&&age<1.15){
+        for(let i=0;i<12;i++){
+          const dx=40+i*15
+          const sy=y-(70+(i%5)*26)*age+205*age*age
+          ctx.globalAlpha=Math.min(1,(1.15-age)*3)
+          sprite(icons.star,Math.round(x-dx*age),Math.round(sy),1+i%2)
+        }
+      }
+      if(!reduced.matches&&age<.8){
+        ctx.globalAlpha=1-age/.8
+        for(let i=0;i<32;i++){
+          const r=14+(i*31%130+60)*age
+          sparkle(x+r*Math.cos(i*2.4),y+r*Math.sin(i*2.4)+95*age*age,3+i%5,i%2?prize.color:'#fff89e')
+        }
+      }
+      ctx.globalAlpha=Math.min(1,(1.7-age)*4)
+      rect(147,37,226,53,'#17152df2')
+      ctx.textAlign='center'
+      ctx.fillStyle=prize.color
+      ctx.font='bold 17px system-ui'
+      ctx.fillText(prize.title,260,58)
+      ctx.font='bold 14px system-ui'
+      ctx.fillStyle='#fff'
+      ctx.fillText(prize.detail,260,79)
+    }
+  }
+  ctx.restore()
+}
+function attackSprite(item,x,y){
+  const kind=item.attack
+  if(kind==='wave'){
+    for(let i=0;i<5;i++)rect(x+i*6,y+Math.abs(2-i)*4,5,23-Math.abs(2-i)*4,i%2?'#fff5c5':'#ff596e')
+  }else if(kind==='beam'||kind==='laser'||kind==='spark'){
+    const color=kind==='laser'?'#ff6976':'#78edff'
+    for(let i=0;i<item.width;i+=4){
+      const off=kind==='spark'?Math.sin(i+time*18)*6:0
+      rect(x+i,y+3+off,4,14,color)
+      rect(x+i,y+8+off,4,4,'#fff')
+    }
+  }else if(kind==='fire'){
+    sprite(skins[9].parts[0][2],x,y,2)
+    rect(x+6,y+15,20,8,'#ff8049')
+  }else if(kind==='echo'||kind==='shade'){
+    ctx.save()
+    ctx.translate(x+item.width,y)
+    ctx.scale(-1,1)
+    ctx.filter='hue-rotate(100deg)'
+    drawBird(3,2,1,skins[10])
+    ctx.restore()
+  }else return false
+  return true
+}
+sprite(key,0,0,3,$('#secretKey').getContext('2d'))
+$('#continue').onclick=continueRun
+$('#keyStatus').textContent=trophies.has(5)?'비밀 열쇠 획득':'5,000m 관리자 AI 보상 · 비밀 열쇠'
 let totalStars=starBest,wearing=skins[0],unlocked=null
 try{
   totalStars=Number(localStorage.getItem('slaty.stars.total')??starBest)
   localStorage.setItem('slaty.stars.total',totalStars)
-  wearing=skins.find(s=>s.name===localStorage.getItem('slaty.skin')&&s.cost<=totalStars)||skins[0]
+  wearing=skins.find(s=>s.name===localStorage.getItem('slaty.skin')&&owns(s))||skins[0]
 }catch{}
 const privacyText=$('#privacy').textContent
 for(const skin of skins){
@@ -310,13 +566,13 @@ for(const skin of skins){
 function refreshCloset(redraw=true){
   const next=skins.find(s=>s.cost>totalStars)
   $('#total').textContent='누적 별 '+totalStars+'개'
-  $('#goalSkin').textContent=next?next.name+'까지 별 '+(next.cost-totalStars)+'개 남았어요.':'모든 스킨을 열었어요!'
+  $('#goalSkin').textContent=next?next.name+'까지 별 '+(next.cost-totalStars)+'개 남았어요.' :trophies.size===6?'모든 스킨을 열었어요!':'보스를 처치하면 전용 스킨이 열려요.'
   if(!redraw)return
   skins.forEach((skin,i)=>{
     const button=$('#skins').children[i]
-    button.disabled=skin.cost>totalStars
+    button.disabled=!owns(skin)
     button.setAttribute('aria-pressed',skin===wearing)
-    button.lastElementChild.textContent=button.disabled?'별 '+skin.cost+'개':skin===wearing?'착용 중':'입기'
+    button.lastElementChild.textContent=button.disabled?(skin.boss===undefined?'별 '+skin.cost+'개':bosses[skin.boss].name+' 처치'):skin===wearing?'착용 중':'입기'
   })
   const logo=$('#logo')
   logo.height=30
@@ -324,7 +580,8 @@ function refreshCloset(redraw=true){
 }
 refreshCloset()
 function earnStars(count){
-  stars+=count
+  const earned=count
+  stars+=earned
   const lastStar=starFlights.at(-1)
   if(lastStar&&time-lastStar.start<.32){
     count+=lastStar.count
@@ -336,13 +593,18 @@ function earnStars(count){
   tone(pitch(chime+12),.065)
   const before=totalStars
   try{totalStars=Math.max(totalStars,Number(localStorage.getItem('slaty.stars.total'))||0)}catch{}
-  totalStars+=count
+  totalStars+=earned
   try{localStorage.setItem('slaty.stars.total',totalStars)}catch{}
   const reward=skins.findLast(s=>before<s.cost&&s.cost<=totalStars)
   if(reward)unlocked=reward.name
   refreshCloset(!!reward)
 }
 function collect(kind){
+  if(kind==='gold'){
+    earnStars(1)
+    counter()
+    return
+  }
   if(kind==='shield'){
     if(shield)earnStars(3)
     shield=true
@@ -370,11 +632,19 @@ function drawPickups(index,item){
   const drone=item.type==='drone'
   const gap=center-distance
   if(gap>0){
-    const kind=pickupAt(index,item,center,drone?0:66)
+    let kind=pickupAt(index,item,center,drone?0:66)
+    if(kind==='gold'){
+      if(item.boss===battle?.round&&gap<370){
+        drawLoot('star',hero+gap,floor-(drone?20:86),3)
+        return
+      }
+      kind='star'
+    }
     const pull=kind==='star'&&center<magnetEnd?Math.max(0,1-gap/110):0
     const lift=drone?20:86
     drawLoot(kind,hero+gap*(1-pull),floor-lift-(height+21-lift)*pull,kind==='star'?2:3)
   }
+  if(item.boss)return
   for(const offset of [136,106]){
     const ahead=gap-offset
     if(ahead<=0)continue
@@ -492,17 +762,24 @@ function score(){
   const m=Math.floor(distance/10)
   const level=stages[stage]
   $('#meters').textContent=m+' m'
-  $('#stage').textContent=(stage+1)+' · '+level.name
+  $('#stage').textContent=battle?'보스전':(stage+1)+' · '+level.name
   $('progress').hidden=!level.end
   $('progress').max=(level.end||distance+1)-level.start
   $('progress').value=distance-level.start
-  $('#goal').textContent=level.end?level.end/10+' m':'황금 열쇠 획득'
+  $('#goal').textContent=stage>=3?'처치 '+wins.length+'회':level.end/10+' m'
   $('#best').textContent=best+' m'
 }
 score()
 function drawObstacle(item,step){
   const x=hero+item.pos-distance
   const y=floor-elevation(item,distance)-item.h
+  if(item.width>=52){
+    const half={...item,width:kinds[item.type].width,attack:null}
+    drawObstacle(half,step)
+    drawObstacle({...half,pos:item.pos+item.width-half.width},step)
+    return
+  }
+  if(item.boss&&item.boss===battle?.round&&item.attack&&attackSprite(item,x,y))return
   if(item.type==='bug'){
     sprite(bug,x,y-2,2)
     for(let i=0;i<3;i++)rect(x+2*(2+5*i)+step*2,floor-3,3,3,'#10152a')
@@ -667,7 +944,31 @@ function drawJumpTrail(){
       const [x,y]=point(lag)
       const sy=y-6+Math.sin(lag*.18+i*3)*7
       ctx.globalAlpha=opacity*(1-lag/95)
-      if(skin==='달빛 마법사'){
+      if(wearing.boss!==undefined){
+        const color=bosses[wearing.boss].color
+        const px=Math.round(x),py=Math.round(sy)
+        if(wearing.boss===0)sprite(bug.slice(2,6),px-7,py,1)
+        if(wearing.boss===1){
+          rect(px-8,py,16,2,color)
+          rect(px-3,py+4,8,2,'#fff')
+        }
+        if(wearing.boss===2){
+          ctx.strokeStyle=color
+          ctx.beginPath()
+          ctx.arc(px,py,i+2,0,Math.PI*2)
+          ctx.stroke()
+        }
+        if(wearing.boss===3)sprite(['  r',' ror','royor',' oro'],px,py,2)
+        if(wearing.boss===4){
+          ctx.globalAlpha*=.4
+          drawBird(px-11,py-10,1,wearing)
+        }
+        if(wearing.boss===5){
+          ctx.fillStyle=color
+          ctx.font='bold 12px monospace'
+          ctx.fillText(i%2?'1':'0',px,py)
+        }
+      }else if(skin==='달빛 마법사'){
         sparkle(x,sy,i%2?3:6,i%2?'#ffa4ff':'#b593ff')
         rect(x+5,sy-6,2,2,'#f9cbff')
       }else if(skin==='별빛 왕관'){
@@ -701,7 +1002,12 @@ function draw(){
     const shake=4*(1-age/.2)
     ctx.translate(Math.round(shake*Math.sin(age*165)),Math.round(shake*Math.cos(age*108)))
   }
+  if(prize?.won&&!reduced.matches){
+    const t=time-prize.at-.2
+    if(t>0&&t<.3)ctx.translate(Math.round(Math.sin(t*150)*4),Math.round(Math.cos(t*120)*3))
+  }
   background()
+  drawRaid()
   drawJumpTrail()
   drawStarFlights()
   const step=Math.floor(distance/19)%2
@@ -779,6 +1085,12 @@ const songs=[
     81,84,81,77,76,77,79,81, 83,0,86,83,79,74,76,79
   ]}
 ]
+const bossSong={bpm:184,bass:[38,38,34,33,38,41,39,33],lead:[
+  74,0,74,81,77,74,76,77, 74,0,81,82,81,77,76,74,
+  70,77,74,77,82,77,74,70, 69,76,73,76,81,0,79,76,
+  74,81,86,0,84,81,77,74, 77,84,81,77,76,72,77,81,
+  75,82,79,75,74,70,75,79, 73,76,81,85,88,85,81,76
+]}
 let audio,noise,musicBus,effectBus,beat=0,nextBeat=0
 const enabled={music:true,sound:true}
 function enableAudio(){
@@ -837,7 +1149,7 @@ function playCue(gold){
 function pitch(midi){return 440*2**((midi-69)/12)}
 function scheduleMusic(){
   if(!musicBus||audio.state!=='running')return
-  const song=songs[stage],step=30/song.bpm
+  const song=battle?bossSong:songs[Math.min(stage,3)],step=30/song.bpm
   nextBeat=Math.max(nextBeat,audio.currentTime)
   while(nextBeat<audio.currentTime+.12){
     const i=beat%8,root=song.bass[Math.floor(beat/8)],lead=song.lead[beat]
@@ -857,7 +1169,7 @@ function syncMusic(restart=false){
   if(restart)beat=0
   musicBus?.disconnect()
   musicBus=null
-  if(!audio||!enabled.music||state!=='running')return
+  if(!audio||!enabled.music||state!=='running'||ending)return
   musicBus=audio.createGain()
   musicBus.connect(audio.destination)
   nextBeat=audio.currentTime+.02
@@ -887,7 +1199,7 @@ try{runs=JSON.parse(localStorage.getItem('slaty.runs.v2')||'[]')}catch{}
 function rank(rows,message){
   $('#notice').textContent=message
   $('#ranks').replaceChildren()
-  rows.sort((a,b)=>b.d-a.d).slice(0,10).forEach(({d,name,level,skin},i,list)=>{
+  rows.sort((a,b)=>b.d-a.d).slice(0,10).forEach(({d,name,level,skin,wins:recordWins},i,list)=>{
     const li=document.createElement('li'), b=document.createElement('b')
     const m=Math.floor(d/10)
     const place=list.findIndex(row=>Math.floor(row.d/10)===m)+1
@@ -902,7 +1214,7 @@ function rank(rows,message){
     const runner=document.createElement('div')
     runner.className='runner'
     const label=document.createElement('span')
-    label.textContent=[outfit.name,level].filter(Boolean).join(' · ')
+    label.textContent=[outfit.name,level,recordWins?.length?'보스 '+battleLabel(recordWins):''].filter(Boolean).join(' · ')
     runner.append(name,label)
     li.append(position,avatar,runner,b)
     b.textContent=m+' m'
@@ -960,7 +1272,7 @@ $('#all').onclick=()=>worldwide()
 function saveRun(){
   const name=runName
   const skin=wearing.name
-  runs.push({d:distance,name:name||'푸른이',level:stages[stage].name,skin})
+  runs.push({d:distance,name:name||'푸른이',level:stages[stage].name,skin,wins:[...wins]})
   runs.sort((a,b)=>b.d-a.d)
   runs=runs.slice(0,10)
   try{localStorage.setItem('slaty.runs.v2',JSON.stringify(runs))}catch{}
@@ -1000,7 +1312,7 @@ function change(next){
   playCue(false)
 }
 async function action(){
-  if(preparing)return
+  if(preparing||ending)return
   if(state==='running'){
     if(distance-jump>=span(jump)){
       jumps.push(distance)
@@ -1041,6 +1353,8 @@ async function action(){
     }else{
       course=crypto.getRandomValues(new Uint32Array(1))[0]
     }
+    wins=[]
+    battle=shot=prize=null
     jumps=[]
     unlocked=null
     stars=magnetEnd=0
@@ -1064,12 +1378,15 @@ function update(dt){
     if(distance===stages[stage].end){
       stage++
       syncMusic(true)
-      if(stage===3){
-        burstAt('gold',hero,floor-height-21)
-        playCue(true)
-      }else{
+      if(stage<3){
         ;[523,659,784].forEach((f,i)=>tone(f,i*.1))
       }
+    }
+    if(distance%5000===0&&distance<=50000)beginBattle(distance/5000)
+    if(battle&&distance>=battle.round*5000+2600){
+      prize={at:time-.18,color:battle.color,title:battle.name+' 도주',detail:'황금별 '+battle.hp+'개 부족'}
+      battle=null
+      syncMusic(true)
     }
     const item=obstacle(nextItem,course)
     if(collision(item,distance,height)){
@@ -1084,12 +1401,13 @@ function update(dt){
       return
     }
     const gap=item.pos+item.width/2-distance
-    if(gap===136||gap===106){
+    if(!item.boss&&(gap===136||gap===106)){
       const lift=nextItem%2===0?19:66
       if(distance<magnetEnd||Math.abs(height+21-lift)<=23)collect('star')
     }
     const kind=pickupAt(nextItem,item,distance,height)
-    if(kind)collect(kind)
+    if(kind)collect(kind==='gold'&&!battle?'star':kind)
+    if(ending)break
     else if(gap===0&&distance<magnetEnd&&pickupAt(nextItem,item,distance,item.type==='drone'?0:66)==='star')collect('star')
     if(distance>item.pos+item.width+30)nextItem++
   }
@@ -1097,10 +1415,11 @@ function update(dt){
 }
 pause.onclick=()=>state==='paused'?action():change('paused')
 $('.game').onclick=e=>{
+  if(e.target.closest('#secret'))return
   if(state==='running'||state==='paused'||e.target===start)action()
 }
 document.addEventListener('keydown',e=>{
-  if(e.target.closest('#skins'))return
+  if(ending||e.target.closest('#skins'))return
   if(e.target===player){
     if(e.key==='Enter'&&!e.isComposing&&!e.repeat){
       e.preventDefault()
@@ -1114,14 +1433,14 @@ document.addEventListener('keydown',e=>{
   }else if(e.code==='KeyP' && !e.repeat && !pause.disabled)pause.click()
 })
 document.addEventListener('visibilitychange',()=>{
-  if(document.hidden && state==='running')change('paused')
+  if(document.hidden && !ending && state==='running')change('paused')
 })
 let last=performance.now()
 function frame(now){
   let dt=Math.min(.06,(now-last)/1000)
   last=now
   if(state!=='paused')time+=dt
-  if(state==='running'){
+  if(state==='running'&&!ending){
     update(dt)
     scheduleMusic()
   }
